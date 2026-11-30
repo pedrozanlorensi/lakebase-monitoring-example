@@ -11,7 +11,7 @@
       "name": "ds_cost",
       "displayName": "Lakebase cost (system.billing)",
       "queryLines": [
-        "SELECT project_id, usage_hour, cost_type, sum(usage_quantity) AS usage_quantity, sum(list_cost_usd) AS list_cost_usd FROM v_lakebase_cost GROUP BY project_id, usage_hour, cost_type ORDER BY usage_hour "
+        "SELECT project_id, usage_date, usage_hour, cost_type, list_cost_usd, compute_cost_usd, storage_cost_usd FROM v_lakebase_cost_dashboard ORDER BY usage_hour "
       ]
     },
     {
@@ -57,14 +57,14 @@
               "lines": [
                 "## Lakebase fleet monitoring\n",
                 "\n",
-                "Storage cost, compute cost, CU utilization, P95 query latency and CDF replication latency across Lakebase projects. Cost comes from system.billing.usage at list price and covers everything billed since each project was created (billing records arrive a few hours after the usage). Utilization, latency and replication show the latest load-test run."
+                "Storage cost, compute cost, CU utilization, P95 query latency and CDF replication latency across Lakebase projects. Cost comes from system.billing.usage at list price (billing records arrive a few hours after the usage) and follows the billing date range filter. Utilization, latency and replication show the latest load-test run."
               ]
             }
           },
           "position": {
             "x": 0,
             "y": 0,
-            "width": 9,
+            "width": 12,
             "height": 2
           }
         },
@@ -145,41 +145,84 @@
                 "fields": [
                   {
                     "fieldName": "project_id",
-                    "displayName": "Project",
+                    "displayName": "Lakebase project",
                     "queryName": "q_ds_summary"
                   },
                   {
                     "fieldName": "project_id",
-                    "displayName": "Project",
+                    "displayName": "Lakebase project",
                     "queryName": "q_ds_cost"
                   },
                   {
                     "fieldName": "project_id",
-                    "displayName": "Project",
+                    "displayName": "Lakebase project",
                     "queryName": "q_ds_compute"
                   },
                   {
                     "fieldName": "project_id",
-                    "displayName": "Project",
+                    "displayName": "Lakebase project",
                     "queryName": "q_ds_latency_op"
                   },
                   {
                     "fieldName": "project_id",
-                    "displayName": "Project",
+                    "displayName": "Lakebase project",
                     "queryName": "q_ds_cdf_dist"
                   }
                 ]
               },
               "frame": {
                 "showTitle": true,
-                "title": "Project"
+                "title": "Lakebase project"
               }
             }
           },
           "position": {
-            "x": 9,
-            "y": 0,
-            "width": 3,
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_dates",
+            "queries": [
+              {
+                "name": "q_cost_dates",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "usage_date",
+                    "displayName": "Billing date",
+                    "queryName": "q_cost_dates"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Billing date range (cost)"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
             "height": 2
           }
         },
@@ -190,7 +233,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_summary",
+                  "datasetName": "ds_cost",
                   "fields": [
                     {
                       "name": "sum(compute_cost_usd)",
@@ -222,13 +265,13 @@
                 "showTitle": true,
                 "title": "Compute cost",
                 "showDescription": true,
-                "description": "USD at list price, billed so far"
+                "description": "USD at list price, in the selected dates"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 3
           }
@@ -240,7 +283,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_summary",
+                  "datasetName": "ds_cost",
                   "fields": [
                     {
                       "name": "sum(storage_cost_usd)",
@@ -272,13 +315,13 @@
                 "showTitle": true,
                 "title": "Storage cost",
                 "showDescription": true,
-                "description": "USD at list price, billed so far"
+                "description": "USD at list price, in the selected dates"
               }
             }
           },
           "position": {
             "x": 2,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 3
           }
@@ -327,7 +370,7 @@
           },
           "position": {
             "x": 4,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 3
           }
@@ -376,7 +419,7 @@
           },
           "position": {
             "x": 6,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 3
           }
@@ -425,7 +468,7 @@
           },
           "position": {
             "x": 8,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 3
           }
@@ -475,7 +518,7 @@
           },
           "position": {
             "x": 10,
-            "y": 2,
+            "y": 4,
             "width": 2,
             "height": 3
           }
@@ -491,7 +534,7 @@
           },
           "position": {
             "x": 0,
-            "y": 5,
+            "y": 7,
             "width": 12,
             "height": 1
           }
@@ -532,7 +575,7 @@
           },
           "position": {
             "x": 0,
-            "y": 6,
+            "y": 8,
             "width": 12,
             "height": 2
           }
@@ -544,7 +587,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_summary",
+                  "datasetName": "ds_cost",
                   "fields": [
                     {
                       "name": "project_id",
@@ -593,13 +636,13 @@
                 "showTitle": true,
                 "title": "Compute cost by project",
                 "showDescription": true,
-                "description": "US dollars at list price, since project creation"
+                "description": "US dollars at list price, in the selected dates"
               }
             }
           },
           "position": {
             "x": 0,
-            "y": 8,
+            "y": 10,
             "width": 6,
             "height": 5
           }
@@ -611,7 +654,7 @@
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_summary",
+                  "datasetName": "ds_cost",
                   "fields": [
                     {
                       "name": "project_id",
@@ -660,13 +703,13 @@
                 "showTitle": true,
                 "title": "Storage cost by project",
                 "showDescription": true,
-                "description": "US dollars at list price, since project creation"
+                "description": "US dollars at list price, in the selected dates"
               }
             }
           },
           "position": {
             "x": 6,
-            "y": 8,
+            "y": 10,
             "width": 6,
             "height": 5
           }
@@ -741,7 +784,7 @@
           },
           "position": {
             "x": 0,
-            "y": 13,
+            "y": 15,
             "width": 12,
             "height": 5
           }
@@ -757,7 +800,7 @@
           },
           "position": {
             "x": 0,
-            "y": 18,
+            "y": 20,
             "width": 12,
             "height": 1
           }
@@ -831,7 +874,7 @@
           },
           "position": {
             "x": 0,
-            "y": 19,
+            "y": 21,
             "width": 12,
             "height": 5
           }
@@ -847,7 +890,7 @@
           },
           "position": {
             "x": 0,
-            "y": 24,
+            "y": 26,
             "width": 12,
             "height": 1
           }
@@ -924,7 +967,7 @@
           },
           "position": {
             "x": 0,
-            "y": 25,
+            "y": 27,
             "width": 12,
             "height": 5
           }
@@ -942,7 +985,7 @@
           },
           "position": {
             "x": 0,
-            "y": 30,
+            "y": 32,
             "width": 12,
             "height": 2
           }
@@ -1034,7 +1077,7 @@
           },
           "position": {
             "x": 0,
-            "y": 32,
+            "y": 34,
             "width": 12,
             "height": 6
           }
@@ -1050,7 +1093,7 @@
           },
           "position": {
             "x": 0,
-            "y": 38,
+            "y": 40,
             "width": 12,
             "height": 1
           }
@@ -1144,7 +1187,7 @@
                   },
                   {
                     "fieldName": "compute_cost_usd",
-                    "displayName": "Compute cost ($)",
+                    "displayName": "Compute cost to date ($)",
                     "format": {
                       "type": "number-currency",
                       "currencyCode": "USD",
@@ -1156,7 +1199,7 @@
                   },
                   {
                     "fieldName": "storage_cost_usd",
-                    "displayName": "Storage cost ($)",
+                    "displayName": "Storage cost to date ($)",
                     "format": {
                       "type": "number-currency",
                       "currencyCode": "USD",
@@ -1298,7 +1341,7 @@
           },
           "position": {
             "x": 0,
-            "y": 39,
+            "y": 41,
             "width": 12,
             "height": 6
           }

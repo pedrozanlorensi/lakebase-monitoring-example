@@ -29,7 +29,7 @@ It deploys as a Declarative Automation Bundle: one job, three notebooks, one das
 | 1 | **Lakebase projects** | Creates N Autoscaling projects (Postgres 17, 0.5 to 4 CU), an `orders` table in each, and a CDF config that replicates it to Unity Catalog | [`src/notebooks/01_create_lakebase_projects.py`](src/notebooks/01_create_lakebase_projects.py) |
 | 2 | **Load test** | Per project, in parallel: 100,000 rows ingested, 20,000 reads, 5,000 updates, 500 deletes; times every statement and samples each project every 5 seconds | [`src/notebooks/02_load_test.py`](src/notebooks/02_load_test.py) |
 | 3 | **Monitoring views** | Unity Catalog views that join billing system tables, load-test results and CDF history into one model | [`src/notebooks/03_create_monitoring_views.py`](src/notebooks/03_create_monitoring_views.py) |
-| 4 | **AI/BI dashboard** | Fleet view of the five metrics with a project filter | [`src/dashboards/`](src/dashboards/) |
+| 4 | **AI/BI dashboard** | Fleet view of the five metrics, with a Lakebase project filter and a billing date range filter for cost | [`src/dashboards/`](src/dashboards/) |
 
 ## Architecture
 

@@ -8,6 +8,7 @@
 # MAGIC | View | Source | Grain | Used by the dashboard for |
 # MAGIC |---|---|---|---|
 # MAGIC | `v_lakebase_cost` | `system.billing.usage` × `system.billing.list_prices` | project × hour × cost type | Compute cost, storage cost |
+# MAGIC | `v_lakebase_cost_dashboard` | `v_lakebase_cost` | project × hour × cost type, zero-filled per day | Cost tiles and charts, filterable by project and date |
 # MAGIC | `v_billing_status` | `v_lakebase_cost` | one row | Billing data freshness note |
 # MAGIC | `v_compute_samples` | `metrics_samples` (notebook 02) | project × sample | CU utilization, database load |
 # MAGIC | `v_latency_by_op` | `query_latency` (notebook 02) | project × operation | P95 latency by operation |
@@ -71,6 +72,36 @@ LEFT JOIN system.billing.list_prices lp
  AND (lp.price_end_time IS NULL OR u.usage_end_time < lp.price_end_time)
 WHERE u.billing_origin_product = 'LAKEBASE'
 GROUP BY ALL
+""")
+
+# Cost in the shape the dashboard reads: hourly billed cost, plus one zero-cost row per project, day and cost
+# type. The zero rows make every project appear with $0 for periods with no billing records, so the dashboard's
+# project and date filters never produce empty tiles.
+spark.sql(f"""
+CREATE OR REPLACE VIEW {MON}.v_lakebase_cost_dashboard AS
+WITH billed AS (
+  SELECT project_id, usage_date, usage_hour, cost_type,
+         sum(usage_quantity) AS usage_quantity, sum(list_cost_usd) AS list_cost_usd
+  FROM {MON}.v_lakebase_cost
+  GROUP BY project_id, usage_date, usage_hour, cost_type
+),
+bounds AS (
+  SELECT p.project_id,
+         least(coalesce(min(b.usage_date), to_date(p.registered_at)), current_date()) AS first_day
+  FROM {MON}.projects p LEFT JOIN billed b USING (project_id)
+  GROUP BY p.project_id, p.registered_at
+),
+zero AS (
+  SELECT project_id, day AS usage_date, CAST(day AS TIMESTAMP) AS usage_hour, cost_type,
+         CAST(0 AS DOUBLE) AS usage_quantity, CAST(0 AS DOUBLE) AS list_cost_usd
+  FROM bounds
+  LATERAL VIEW explode(sequence(first_day, current_date())) d AS day
+  LATERAL VIEW explode(array('Compute', 'Storage')) t AS cost_type
+)
+SELECT project_id, usage_date, usage_hour, cost_type, usage_quantity, list_cost_usd,
+       CASE WHEN cost_type = 'Compute' THEN list_cost_usd END AS compute_cost_usd,
+       CASE WHEN cost_type = 'Storage' THEN list_cost_usd END AS storage_cost_usd
+FROM (SELECT * FROM billed UNION ALL SELECT * FROM zero)
 """)
 
 # One row that says how fresh the billing data is, so an empty cost chart is never ambiguous.
@@ -266,7 +297,7 @@ display(spark.table(f"{MON}.v_project_summary").orderBy("project_id"))
 
 import json
 
-VIEWS = ["v_lakebase_cost", "v_billing_status", "cdf_events", "v_compute_samples", "v_latency_by_op", "v_cdf_latency_distribution", "v_project_summary"]
+VIEWS = ["v_lakebase_cost", "v_lakebase_cost_dashboard", "v_billing_status", "cdf_events", "v_compute_samples", "v_latency_by_op", "v_cdf_latency_distribution", "v_project_summary"]
 row_counts = {v: spark.table(f"{MON}.{v}").count() for v in VIEWS}
 print(row_counts)
 dbutils.notebook.exit(json.dumps(row_counts))
