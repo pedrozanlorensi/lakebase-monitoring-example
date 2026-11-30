@@ -1,0 +1,1362 @@
+{
+  "datasets": [
+    {
+      "name": "ds_summary",
+      "displayName": "Project summary",
+      "queryLines": [
+        "SELECT * FROM v_project_summary ORDER BY project_id "
+      ]
+    },
+    {
+      "name": "ds_cost",
+      "displayName": "Lakebase cost (system.billing)",
+      "queryLines": [
+        "SELECT project_id, usage_date, usage_hour, cost_type, list_cost_usd, compute_cost_usd, storage_cost_usd FROM v_lakebase_cost_dashboard ORDER BY usage_hour "
+      ]
+    },
+    {
+      "name": "ds_billing_status",
+      "displayName": "Billing data status",
+      "queryLines": [
+        "SELECT billing_status FROM v_billing_status "
+      ]
+    },
+    {
+      "name": "ds_compute",
+      "displayName": "Compute samples",
+      "queryLines": [
+        "SELECT project_id, ts, avg(cu_utilization) AS cu_utilization, avg(db_load) AS db_load FROM v_compute_samples GROUP BY project_id, ts ORDER BY ts "
+      ]
+    },
+    {
+      "name": "ds_latency_op",
+      "displayName": "Latency by operation",
+      "queryLines": [
+        "SELECT * FROM v_latency_by_op WHERE op <> 'insert_batch' ORDER BY op, project_id "
+      ]
+    },
+    {
+      "name": "ds_cdf_dist",
+      "displayName": "CDF replication latency distribution",
+      "queryLines": [
+        "SELECT project_id, max(CASE WHEN percentile = 0 THEN replication_latency_s END) AS p0, max(CASE WHEN percentile = 25 THEN replication_latency_s END) AS p25, max(CASE WHEN percentile = 50 THEN replication_latency_s END) AS p50, max(CASE WHEN percentile = 75 THEN replication_latency_s END) AS p75, max(CASE WHEN percentile = 95 THEN replication_latency_s END) AS p95, max(CASE WHEN percentile = 100 THEN replication_latency_s END) AS p100 FROM v_cdf_latency_distribution GROUP BY project_id ORDER BY project_id "
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "fleet",
+      "displayName": "Fleet monitoring",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Lakebase fleet monitoring\n",
+                "\n",
+                "Storage cost, compute cost, CU utilization, P95 query latency and CDF replication latency across Lakebase projects. Cost comes from system.billing.usage at list price (billing records arrive a few hours after the usage) and follows the billing date range filter. Utilization, latency and replication show the latest load-test run."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_project",
+            "queries": [
+              {
+                "name": "q_ds_summary",
+                "query": {
+                  "datasetName": "ds_summary",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_ds_cost",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_ds_compute",
+                "query": {
+                  "datasetName": "ds_compute",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_ds_latency_op",
+                "query": {
+                  "datasetName": "ds_latency_op",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_ds_cdf_dist",
+                "query": {
+                  "datasetName": "ds_cdf_dist",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "project_id",
+                    "displayName": "Lakebase project",
+                    "queryName": "q_ds_summary"
+                  },
+                  {
+                    "fieldName": "project_id",
+                    "displayName": "Lakebase project",
+                    "queryName": "q_ds_cost"
+                  },
+                  {
+                    "fieldName": "project_id",
+                    "displayName": "Lakebase project",
+                    "queryName": "q_ds_compute"
+                  },
+                  {
+                    "fieldName": "project_id",
+                    "displayName": "Lakebase project",
+                    "queryName": "q_ds_latency_op"
+                  },
+                  {
+                    "fieldName": "project_id",
+                    "displayName": "Lakebase project",
+                    "queryName": "q_ds_cdf_dist"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Lakebase project"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter_dates",
+            "queries": [
+              {
+                "name": "q_cost_dates",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "usage_date",
+                    "displayName": "Billing date",
+                    "queryName": "q_cost_dates"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Billing date range (cost)"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_compute",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "sum(compute_cost_usd)",
+                      "expression": "SUM(`compute_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(compute_cost_usd)",
+                  "displayName": "Compute cost",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "exact",
+                      "places": 2
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Compute cost",
+                "showDescription": true,
+                "description": "USD at list price, in the selected dates"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_storage",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "sum(storage_cost_usd)",
+                      "expression": "SUM(`storage_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(storage_cost_usd)",
+                  "displayName": "Storage cost",
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 4
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Storage cost",
+                "showDescription": true,
+                "description": "USD at list price, in the selected dates"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_util",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_summary",
+                  "fields": [
+                    {
+                      "name": "avg(avg_cu_utilization)",
+                      "expression": "AVG(`avg_cu_utilization`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(avg_cu_utilization)",
+                  "displayName": "CU utilization",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "CU utilization",
+                "showDescription": true,
+                "description": "Average across projects, latest run"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_p95",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_summary",
+                  "fields": [
+                    {
+                      "name": "max(p95_read_ms)",
+                      "expression": "MAX(`p95_read_ms`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(p95_read_ms)",
+                  "displayName": "P95 query latency",
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "P95 query latency",
+                "showDescription": true,
+                "description": "ms, reads, slowest project"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_cdf",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_summary",
+                  "fields": [
+                    {
+                      "name": "max(p95_cdf_latency_s)",
+                      "expression": "MAX(`p95_cdf_latency_s`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "max(p95_cdf_latency_s)",
+                  "displayName": "CDF replication latency",
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "CDF replication latency",
+                "showDescription": true,
+                "description": "P95 seconds to Delta, slowest project"
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_rows",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_summary",
+                  "fields": [
+                    {
+                      "name": "sum(rows_ingested)",
+                      "expression": "SUM(`rows_ingested`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(rows_ingested)",
+                  "displayName": "Rows ingested",
+                  "format": {
+                    "type": "number",
+                    "abbreviation": "compact",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 0
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Rows ingested",
+                "showDescription": true,
+                "description": "Latest run, all projects"
+              }
+            }
+          },
+          "position": {
+            "x": 10,
+            "y": 4,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "h_cost",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Cost (system.billing, list price)\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "billing_status",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_billing_status",
+                  "fields": [
+                    {
+                      "name": "billing_status",
+                      "expression": "`billing_status`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "billing_status",
+                    "displayName": "Billing data status"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": false
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "compute_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    },
+                    {
+                      "name": "cost_usd",
+                      "expression": "SUM(`compute_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "custom-vega-viz",
+              "jsonSpec": {
+                "type": "vega-lite",
+                "spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v5.json\", \"data\": {\"name\": \"databricks_query\"}, \"width\": \"container\", \"height\": \"container\", \"padding\": {\"left\": 5, \"top\": 5, \"bottom\": 5, \"right\": 60}, \"config\": {\"autosize\": {\"type\": \"fit\", \"contains\": \"padding\"}}, \"encoding\": {\"y\": {\"field\": \"project_id\", \"type\": \"nominal\", \"title\": null, \"sort\": \"ascending\", \"axis\": {\"labelFontSize\": 12, \"labelLimit\": 220}, \"scale\": {\"paddingInner\": 0.25, \"paddingOuter\": 0.15}}}, \"layer\": [{\"mark\": {\"type\": \"bar\", \"color\": \"#0072B2\"}, \"encoding\": {\"x\": {\"field\": \"cost_usd\", \"type\": \"quantitative\", \"title\": \"Cost in US dollars (list price)\", \"scale\": {\"zero\": true, \"nice\": true}, \"axis\": {\"format\": \"$,.2f\", \"titleFontSize\": 12, \"labelFontSize\": 12, \"grid\": true, \"tickCount\": 5}}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"cost_usd\", \"title\": \"Cost (USD, list price)\", \"format\": \"$,.2f\"}]}}, {\"mark\": {\"type\": \"text\", \"align\": \"left\", \"dx\": 5, \"fontSize\": 12, \"color\": \"#11171C\"}, \"encoding\": {\"x\": {\"field\": \"cost_usd\", \"type\": \"quantitative\"}, \"text\": {\"field\": \"cost_usd\", \"type\": \"quantitative\", \"format\": \"$,.2f\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"cost_usd\", \"title\": \"Cost (USD, list price)\", \"format\": \"$,.2f\"}]}}]}"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "project_id"
+                  },
+                  {
+                    "fieldName": "cost_usd"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Compute cost by project",
+                "showDescription": true,
+                "description": "US dollars at list price, in the selected dates"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "storage_cost",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    },
+                    {
+                      "name": "cost_usd",
+                      "expression": "SUM(`storage_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "custom-vega-viz",
+              "jsonSpec": {
+                "type": "vega-lite",
+                "spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v5.json\", \"data\": {\"name\": \"databricks_query\"}, \"width\": \"container\", \"height\": \"container\", \"padding\": {\"left\": 5, \"top\": 5, \"bottom\": 5, \"right\": 60}, \"config\": {\"autosize\": {\"type\": \"fit\", \"contains\": \"padding\"}}, \"encoding\": {\"y\": {\"field\": \"project_id\", \"type\": \"nominal\", \"title\": null, \"sort\": \"ascending\", \"axis\": {\"labelFontSize\": 12, \"labelLimit\": 220}, \"scale\": {\"paddingInner\": 0.25, \"paddingOuter\": 0.15}}}, \"layer\": [{\"mark\": {\"type\": \"bar\", \"color\": \"#0072B2\"}, \"encoding\": {\"x\": {\"field\": \"cost_usd\", \"type\": \"quantitative\", \"title\": \"Cost in US dollars (list price)\", \"scale\": {\"zero\": true, \"nice\": true}, \"axis\": {\"format\": \"$,.4f\", \"titleFontSize\": 12, \"labelFontSize\": 12, \"grid\": true, \"tickCount\": 5}}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"cost_usd\", \"title\": \"Cost (USD, list price)\", \"format\": \"$,.4f\"}]}}, {\"mark\": {\"type\": \"text\", \"align\": \"left\", \"dx\": 5, \"fontSize\": 12, \"color\": \"#11171C\"}, \"encoding\": {\"x\": {\"field\": \"cost_usd\", \"type\": \"quantitative\"}, \"text\": {\"field\": \"cost_usd\", \"type\": \"quantitative\", \"format\": \"$,.4f\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"cost_usd\", \"title\": \"Cost (USD, list price)\", \"format\": \"$,.4f\"}]}}]}"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "project_id"
+                  },
+                  {
+                    "fieldName": "cost_usd"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Storage cost by project",
+                "showDescription": true,
+                "description": "US dollars at list price, in the selected dates"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 10,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "cost_hourly",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_cost",
+                  "fields": [
+                    {
+                      "name": "hourly(usage_hour)",
+                      "expression": "DATE_TRUNC(\"HOUR\", `usage_hour`)"
+                    },
+                    {
+                      "name": "cost_type",
+                      "expression": "`cost_type`"
+                    },
+                    {
+                      "name": "sum(list_cost_usd)",
+                      "expression": "SUM(`list_cost_usd`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "hourly(usage_hour)",
+                  "displayName": "Hour",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "sum(list_cost_usd)",
+                  "displayName": "Cost ($)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-currency",
+                    "currencyCode": "USD",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 4
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "cost_type",
+                  "displayName": "Cost type",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Hourly cost by type",
+                "showDescription": true,
+                "description": "US dollars at list price, compute and storage, all selected projects"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 15,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "h_compute",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Compute\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "cu_util",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_compute",
+                  "fields": [
+                    {
+                      "name": "ts",
+                      "expression": "`ts`"
+                    },
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    },
+                    {
+                      "name": "avg(cu_utilization)",
+                      "expression": "AVG(`cu_utilization`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "ts",
+                  "displayName": "Time",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "avg(cu_utilization)",
+                  "displayName": "CU utilization",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "project_id",
+                  "displayName": "Project",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "CU utilization over time",
+                "showDescription": true,
+                "description": "Database load ÷ allocated vCPUs, capped at 100%"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 21,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "h_latency",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Query latency\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 26,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "p95_by_op",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_latency_op",
+                  "fields": [
+                    {
+                      "name": "op",
+                      "expression": "`op`"
+                    },
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    },
+                    {
+                      "name": "max(p95_ms)",
+                      "expression": "MAX(`p95_ms`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "op",
+                  "displayName": "Operation",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fieldName": "max(p95_ms)",
+                  "displayName": "P95 latency (ms)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                },
+                "color": {
+                  "fieldName": "project_id",
+                  "displayName": "Project",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "P95 latency by operation",
+                "showDescription": true,
+                "description": "Client-side, single-statement operations"
+              },
+              "mark": {
+                "layout": "group"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 27,
+            "width": 12,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "h_cdf",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### CDF replication\n",
+                "\n",
+                "Lakebase Change Data Feed captures every insert, update and delete from the write-ahead log and stores it as a new row in a Unity Catalog managed Delta table, batched and flushed every ~15 seconds. Replication latency is the time from the commit in Postgres until the change is written to the Delta table. Reference: [Lakebase Change Data Feed](https://docs.databricks.com/aws/en/oltp/projects/lakebase-cdf)."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 32,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "cdf_latency_box",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_cdf_dist",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    },
+                    {
+                      "name": "p0",
+                      "expression": "`p0`"
+                    },
+                    {
+                      "name": "p25",
+                      "expression": "`p25`"
+                    },
+                    {
+                      "name": "p50",
+                      "expression": "`p50`"
+                    },
+                    {
+                      "name": "p75",
+                      "expression": "`p75`"
+                    },
+                    {
+                      "name": "p95",
+                      "expression": "`p95`"
+                    },
+                    {
+                      "name": "p100",
+                      "expression": "`p100`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "custom-vega-viz",
+              "jsonSpec": {
+                "type": "vega-lite",
+                "spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v5.json\", \"data\": {\"name\": \"databricks_query\"}, \"width\": \"container\", \"height\": \"container\", \"config\": {\"autosize\": {\"type\": \"fit\", \"contains\": \"padding\"}}, \"encoding\": {\"y\": {\"field\": \"project_id\", \"type\": \"nominal\", \"title\": null, \"axis\": {\"labelFontSize\": 12, \"labelLimit\": 220}, \"scale\": {\"paddingInner\": 0.35, \"paddingOuter\": 0.25}}}, \"layer\": [{\"mark\": {\"type\": \"rule\", \"strokeWidth\": 2, \"color\": \"#7A7A7A\"}, \"encoding\": {\"x\": {\"field\": \"p0\", \"type\": \"quantitative\", \"title\": \"Replication latency in seconds (whiskers: min to max, box: P25 to P75, line: median)\", \"scale\": {\"zero\": true, \"nice\": true}, \"axis\": {\"titleFontSize\": 12, \"labelFontSize\": 12, \"grid\": true}}, \"x2\": {\"field\": \"p100\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}, {\"mark\": {\"type\": \"tick\", \"color\": \"#7A7A7A\", \"thickness\": 2, \"size\": 14}, \"encoding\": {\"x\": {\"field\": \"p0\", \"type\": \"quantitative\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}, {\"mark\": {\"type\": \"tick\", \"color\": \"#7A7A7A\", \"thickness\": 2, \"size\": 14}, \"encoding\": {\"x\": {\"field\": \"p100\", \"type\": \"quantitative\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}, {\"mark\": {\"type\": \"bar\", \"color\": \"#0072B2\", \"opacity\": 1, \"height\": {\"band\": 1}}, \"encoding\": {\"x\": {\"field\": \"p25\", \"type\": \"quantitative\"}, \"x2\": {\"field\": \"p75\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}, {\"mark\": {\"type\": \"tick\", \"color\": \"#E69F00\", \"opacity\": 1, \"thickness\": 3, \"height\": {\"band\": 1}}, \"encoding\": {\"x\": {\"field\": \"p50\", \"type\": \"quantitative\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}]}"
+              },
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "project_id"
+                  },
+                  {
+                    "fieldName": "p0"
+                  },
+                  {
+                    "fieldName": "p25"
+                  },
+                  {
+                    "fieldName": "p50"
+                  },
+                  {
+                    "fieldName": "p75"
+                  },
+                  {
+                    "fieldName": "p95"
+                  },
+                  {
+                    "fieldName": "p100"
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "CDF replication latency distribution",
+                "showDescription": true,
+                "description": "Per project, latest run. Seconds from the write in Postgres until the change is written to the Delta table"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 34,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "h_detail",
+            "multilineTextboxSpec": {
+              "lines": [
+                "### Project detail\n"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 40,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "detail_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_summary",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    },
+                    {
+                      "name": "compute_cost_usd",
+                      "expression": "`compute_cost_usd`"
+                    },
+                    {
+                      "name": "storage_cost_usd",
+                      "expression": "`storage_cost_usd`"
+                    },
+                    {
+                      "name": "compute_dbus",
+                      "expression": "`compute_dbus`"
+                    },
+                    {
+                      "name": "storage_dsus",
+                      "expression": "`storage_dsus`"
+                    },
+                    {
+                      "name": "billed_through",
+                      "expression": "`billed_through`"
+                    },
+                    {
+                      "name": "storage_gb",
+                      "expression": "`storage_gb`"
+                    },
+                    {
+                      "name": "avg_cu_utilization",
+                      "expression": "`avg_cu_utilization`"
+                    },
+                    {
+                      "name": "peak_db_load",
+                      "expression": "`peak_db_load`"
+                    },
+                    {
+                      "name": "p95_read_ms",
+                      "expression": "`p95_read_ms`"
+                    },
+                    {
+                      "name": "p95_update_ms",
+                      "expression": "`p95_update_ms`"
+                    },
+                    {
+                      "name": "p95_insert_batch_ms",
+                      "expression": "`p95_insert_batch_ms`"
+                    },
+                    {
+                      "name": "rows_ingested",
+                      "expression": "`rows_ingested`"
+                    },
+                    {
+                      "name": "cdf_events",
+                      "expression": "`cdf_events`"
+                    },
+                    {
+                      "name": "p95_cdf_latency_s",
+                      "expression": "`p95_cdf_latency_s`"
+                    },
+                    {
+                      "name": "max_cdf_latency_s",
+                      "expression": "`max_cdf_latency_s`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "project_id",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "compute_cost_usd",
+                    "displayName": "Compute cost to date ($)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 4
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "storage_cost_usd",
+                    "displayName": "Storage cost to date ($)",
+                    "format": {
+                      "type": "number-currency",
+                      "currencyCode": "USD",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 4
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "compute_dbus",
+                    "displayName": "Compute DBUs",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 3
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "storage_dsus",
+                    "displayName": "Storage DSUs",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 4
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "billed_through",
+                    "displayName": "Billed through"
+                  },
+                  {
+                    "fieldName": "storage_gb",
+                    "displayName": "Logical size (GB)",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 3
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "avg_cu_utilization",
+                    "displayName": "Avg CU util.",
+                    "format": {
+                      "type": "number-percent",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "peak_db_load",
+                    "displayName": "Peak busy sessions",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "p95_read_ms",
+                    "displayName": "P95 read (ms)",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "p95_update_ms",
+                    "displayName": "P95 update (ms)",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "p95_insert_batch_ms",
+                    "displayName": "P95 insert batch (ms)",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "rows_ingested",
+                    "displayName": "Rows ingested"
+                  },
+                  {
+                    "fieldName": "cdf_events",
+                    "displayName": "CDF events"
+                  },
+                  {
+                    "fieldName": "p95_cdf_latency_s",
+                    "displayName": "P95 CDF latency (s)",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "max_cdf_latency_s",
+                    "displayName": "Max CDF latency (s)",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Per-project metrics"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 41,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FCFCFC",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#0072B2",
+        "#E69F00",
+        "#009E73",
+        "#CC79A7",
+        "#D55E00",
+        "#56B4E9",
+        "#7A7A7A"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}
