@@ -35,46 +35,25 @@ It deploys as a Declarative Automation Bundle: one job, three notebooks, one das
 
 ```mermaid
 flowchart LR
-    subgraph JOB["Lakeflow Job (serverless)"]
-        direction TB
-        N1["01 · Create projects"]
-        N2["02 · Load test"]
-        N3["03 · Monitoring views"]
-        N1 --> N2 --> N3
-    end
-
-    subgraph LB["Lakebase Autoscaling"]
-        direction TB
-        P1[("Project 01<br/>public.orders")]
-        P2[("Project 02<br/>public.orders")]
-        PN[("Project N<br/>public.orders")]
-    end
-
-    subgraph SYS["System tables"]
-        direction TB
-        BU["system.billing.usage<br/>LAKEBASE compute + storage"]
-        LP["system.billing.list_prices"]
-    end
+    JOB["Lakeflow Job<br/>1. Create projects<br/>2. Load test<br/>3. Monitoring views"]
+    LB[("Lakebase projects<br/>public.orders in each")]
+    BILL["Billing system tables<br/>system.billing"]
 
     subgraph UC["Unity Catalog"]
         direction TB
-        HIST["CDF history tables<br/>lb_orders_history, one schema per project"]
-        MON["Monitoring tables<br/>projects · query_latency · metrics_samples"]
-        VIEWS["Monitoring views<br/>v_lakebase_cost · v_compute_samples<br/>v_latency_by_op · v_cdf_latency_distribution · v_project_summary"]
+        HIST["CDF history tables"]
+        RES["Load-test results"]
+        VIEWS["Monitoring views"]
+        HIST --> VIEWS
+        RES --> VIEWS
     end
 
     DASH["AI/BI dashboard<br/>Lakebase fleet monitoring"]
 
-    N1 -->|"projects, table, CDF config"| LB
-    N1 -->|"registry with project UID"| MON
-    N2 <-->|"inserts, reads, updates, deletes"| LB
-    N2 -->|"latency + samples"| MON
-    LB -.->|"Lakebase Change Data Feed<br/>batches every ~15 s"| HIST
-    N3 -->|"CREATE OR REPLACE VIEW"| VIEWS
-    BU --> VIEWS
-    LP --> VIEWS
-    HIST --> VIEWS
-    MON --> VIEWS
+    JOB -->|"creates and load-tests"| LB
+    JOB -->|"latency and utilization"| RES
+    LB -.->|"Change Data Feed<br/>every ~15 s"| HIST
+    BILL -->|"compute and storage cost"| VIEWS
     VIEWS --> DASH
 ```
 
