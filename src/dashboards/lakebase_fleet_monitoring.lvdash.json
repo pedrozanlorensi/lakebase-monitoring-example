@@ -39,7 +39,7 @@
       "name": "ds_cdf_dist",
       "displayName": "CDF replication latency distribution",
       "queryLines": [
-        "SELECT project_id, percentile, replication_latency_s FROM v_cdf_latency_distribution ORDER BY project_id, percentile "
+        "SELECT project_id, max(CASE WHEN percentile = 0 THEN replication_latency_s END) AS p0, max(CASE WHEN percentile = 25 THEN replication_latency_s END) AS p25, max(CASE WHEN percentile = 50 THEN replication_latency_s END) AS p50, max(CASE WHEN percentile = 75 THEN replication_latency_s END) AS p75, max(CASE WHEN percentile = 95 THEN replication_latency_s END) AS p95, max(CASE WHEN percentile = 100 THEN replication_latency_s END) AS p100 FROM v_cdf_latency_distribution GROUP BY project_id ORDER BY project_id "
       ]
     }
   ],
@@ -961,8 +961,28 @@
                       "expression": "`project_id`"
                     },
                     {
-                      "name": "replication_latency_s",
-                      "expression": "`replication_latency_s`"
+                      "name": "p0",
+                      "expression": "`p0`"
+                    },
+                    {
+                      "name": "p25",
+                      "expression": "`p25`"
+                    },
+                    {
+                      "name": "p50",
+                      "expression": "`p50`"
+                    },
+                    {
+                      "name": "p75",
+                      "expression": "`p75`"
+                    },
+                    {
+                      "name": "p95",
+                      "expression": "`p95`"
+                    },
+                    {
+                      "name": "p100",
+                      "expression": "`p100`"
                     }
                   ],
                   "disaggregated": true
@@ -971,25 +991,44 @@
             ],
             "spec": {
               "version": 1,
-              "widgetType": "box",
+              "widgetType": "custom-vega-viz",
+              "jsonSpec": {
+                "type": "vega-lite",
+                "spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v5.json\", \"data\": {\"name\": \"databricks_query\"}, \"width\": \"container\", \"height\": \"container\", \"config\": {\"autosize\": {\"type\": \"fit\", \"contains\": \"padding\"}}, \"encoding\": {\"y\": {\"field\": \"project_id\", \"type\": \"nominal\", \"title\": null, \"axis\": {\"labelFontSize\": 12, \"labelLimit\": 220}, \"scale\": {\"paddingInner\": 0.35, \"paddingOuter\": 0.25}}}, \"layer\": [{\"mark\": {\"type\": \"rule\", \"strokeWidth\": 2, \"color\": \"#7A7A7A\"}, \"encoding\": {\"x\": {\"field\": \"p0\", \"type\": \"quantitative\", \"title\": \"Replication latency in seconds (whiskers: min to max, box: P25 to P75, line: median)\", \"scale\": {\"zero\": true, \"nice\": true}, \"axis\": {\"titleFontSize\": 12, \"labelFontSize\": 12, \"grid\": true}}, \"x2\": {\"field\": \"p100\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}, {\"mark\": {\"type\": \"tick\", \"color\": \"#7A7A7A\", \"thickness\": 2, \"size\": 14}, \"encoding\": {\"x\": {\"field\": \"p0\", \"type\": \"quantitative\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}, {\"mark\": {\"type\": \"tick\", \"color\": \"#7A7A7A\", \"thickness\": 2, \"size\": 14}, \"encoding\": {\"x\": {\"field\": \"p100\", \"type\": \"quantitative\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}, {\"mark\": {\"type\": \"bar\", \"color\": \"#0072B2\", \"opacity\": 1, \"height\": {\"band\": 1}}, \"encoding\": {\"x\": {\"field\": \"p25\", \"type\": \"quantitative\"}, \"x2\": {\"field\": \"p75\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}, {\"mark\": {\"type\": \"tick\", \"color\": \"#E69F00\", \"opacity\": 1, \"thickness\": 3, \"height\": {\"band\": 1}}, \"encoding\": {\"x\": {\"field\": \"p50\", \"type\": \"quantitative\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"p0\", \"title\": \"Min (s)\", \"format\": \".2f\"}, {\"field\": \"p25\", \"title\": \"P25 (s)\", \"format\": \".2f\"}, {\"field\": \"p50\", \"title\": \"Median (s)\", \"format\": \".2f\"}, {\"field\": \"p75\", \"title\": \"P75 (s)\", \"format\": \".2f\"}, {\"field\": \"p95\", \"title\": \"P95 (s)\", \"format\": \".2f\"}, {\"field\": \"p100\", \"title\": \"Max (s)\", \"format\": \".2f\"}]}}]}"
+              },
               "encodings": {
-                "x": {
-                  "fieldName": "project_id",
-                  "displayName": "Project"
-                },
-                "y": {
-                  "fieldName": "replication_latency_s",
-                  "displayName": "Replication latency (seconds)",
-                  "scale": {
-                    "type": "quantitative"
+                "fields": [
+                  {
+                    "fieldName": "project_id"
+                  },
+                  {
+                    "fieldName": "p0"
+                  },
+                  {
+                    "fieldName": "p25"
+                  },
+                  {
+                    "fieldName": "p50"
+                  },
+                  {
+                    "fieldName": "p75"
+                  },
+                  {
+                    "fieldName": "p95"
+                  },
+                  {
+                    "fieldName": "p100"
                   }
-                }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
               },
               "frame": {
                 "showTitle": true,
                 "title": "CDF replication latency distribution",
                 "showDescription": true,
-                "description": "Per project, latest run. Seconds from the commit in Postgres until the change is written to the Delta table"
+                "description": "Per project, latest run. Seconds from the write in Postgres until the change is written to the Delta table"
               }
             }
           },
@@ -997,7 +1036,7 @@
             "x": 0,
             "y": 32,
             "width": 12,
-            "height": 5
+            "height": 6
           }
         },
         {
@@ -1011,7 +1050,7 @@
           },
           "position": {
             "x": 0,
-            "y": 37,
+            "y": 38,
             "width": 12,
             "height": 1
           }
@@ -1259,7 +1298,7 @@
           },
           "position": {
             "x": 0,
-            "y": 38,
+            "y": 39,
             "width": 12,
             "height": 6
           }
