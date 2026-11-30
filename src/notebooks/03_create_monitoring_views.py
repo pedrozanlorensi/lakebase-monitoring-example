@@ -12,11 +12,11 @@
 # MAGIC | `v_compute_samples` | `metrics_samples` (notebook 02) | project × sample | CU utilization, database load |
 # MAGIC | `v_latency_by_op` | `query_latency` (notebook 02) | project × operation | P95 latency by operation |
 # MAGIC | `cdf_events` | each project's `lb_orders_history` (Lakebase CDF) | replicated change | base for the CDF views |
-# MAGIC | `v_cdf_timeseries` | `cdf_events` | project × 5 s | CDF replication latency over time |
+# MAGIC | `v_cdf_latency_distribution` | `cdf_events` | project × percentile (P0 to P100) | CDF replication latency distribution |
 # MAGIC | `v_project_summary` | all of the above | project | KPI tiles and the detail table |
 # MAGIC
 # MAGIC **Time scope.** Cost covers everything billed since each project was created. The performance views
-# MAGIC (`v_compute_samples`, `v_latency_by_op`, `v_cdf_timeseries`) show the **latest load-test run**.
+# MAGIC (`v_compute_samples`, `v_latency_by_op`, `v_cdf_latency_distribution`) show the **latest load-test run**.
 # MAGIC
 # MAGIC **Requirements.** `SELECT` on `system.billing.usage` and `system.billing.list_prices`. Billing records reach
 # MAGIC the system table a few hours after the usage happens, so the cost of a brand-new project is empty at first.
@@ -190,20 +190,22 @@ WHERE run_id = {LATEST}
 GROUP BY ALL
 """)
 
+# Latency distribution per project as 101 quantile points (P0, P1, ... P100). A box plot over these points
+# shows the true median, quartiles and range without sending hundreds of thousands of rows to the dashboard.
+QUANTILES = ", ".join(f"{i / 100:.2f}" for i in range(101))  # 0.00, 0.01, ... 1.00
+
 spark.sql(f"""
-CREATE OR REPLACE VIEW {MON}.v_cdf_timeseries AS
-SELECT project_id,
-       -- bucketed by the commit time in Postgres
-       timestamp_seconds(floor(unix_seconds(source_ts) / 5) * 5) AS ts,
-       count(*) AS events,
-       avg(replication_latency_s) AS avg_latency_s,
-       percentile_approx(replication_latency_s, 0.50) AS p50_latency_s,
-       percentile_approx(replication_latency_s, 0.95) AS p95_latency_s,
-       max(replication_latency_s) AS max_latency_s
-FROM {MON}.cdf_events
-WHERE replication_latency_s IS NOT NULL
-  AND source_ts >= (SELECT min(sampled_at) FROM {MON}.metrics_samples WHERE run_id = {LATEST})
-GROUP BY ALL
+CREATE OR REPLACE VIEW {MON}.v_cdf_latency_distribution AS
+SELECT project_id, pct AS percentile, latency_s AS replication_latency_s
+FROM (
+  SELECT project_id,
+         percentile_approx(replication_latency_s, array({QUANTILES}), 10000) AS quantiles
+  FROM {MON}.cdf_events
+  WHERE replication_latency_s IS NOT NULL
+    AND source_ts >= (SELECT min(sampled_at) FROM {MON}.metrics_samples WHERE run_id = {LATEST})
+  GROUP BY project_id
+)
+LATERAL VIEW posexplode(quantiles) q AS pct, latency_s
 """)
 
 spark.sql(f"""
@@ -264,7 +266,7 @@ display(spark.table(f"{MON}.v_project_summary").orderBy("project_id"))
 
 import json
 
-VIEWS = ["v_lakebase_cost", "v_billing_status", "cdf_events", "v_compute_samples", "v_latency_by_op", "v_cdf_timeseries", "v_project_summary"]
+VIEWS = ["v_lakebase_cost", "v_billing_status", "cdf_events", "v_compute_samples", "v_latency_by_op", "v_cdf_latency_distribution", "v_project_summary"]
 row_counts = {v: spark.table(f"{MON}.{v}").count() for v in VIEWS}
 print(row_counts)
 dbutils.notebook.exit(json.dumps(row_counts))

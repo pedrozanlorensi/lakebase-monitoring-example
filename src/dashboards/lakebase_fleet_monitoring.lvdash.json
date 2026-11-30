@@ -36,10 +36,10 @@
       ]
     },
     {
-      "name": "ds_cdf_ts",
-      "displayName": "CDF replication latency over time",
+      "name": "ds_cdf_dist",
+      "displayName": "CDF replication latency distribution",
       "queryLines": [
-        "SELECT project_id, ts, 'Median' AS percentile, p50_latency_s AS latency_s FROM v_cdf_timeseries UNION ALL SELECT project_id, ts, 'P95' AS percentile, p95_latency_s AS latency_s FROM v_cdf_timeseries ORDER BY ts "
+        "SELECT project_id, percentile, replication_latency_s FROM v_cdf_latency_distribution ORDER BY project_id, percentile "
       ]
     }
   ],
@@ -125,9 +125,9 @@
                 }
               },
               {
-                "name": "q_ds_cdf_ts",
+                "name": "q_ds_cdf_dist",
                 "query": {
-                  "datasetName": "ds_cdf_ts",
+                  "datasetName": "ds_cdf_dist",
                   "fields": [
                     {
                       "name": "project_id",
@@ -166,7 +166,7 @@
                   {
                     "fieldName": "project_id",
                     "displayName": "Project",
-                    "queryName": "q_ds_cdf_ts"
+                    "queryName": "q_ds_cdf_dist"
                   }
                 ]
               },
@@ -949,71 +949,47 @@
         },
         {
           "widget": {
-            "name": "cdf_latency_ts",
+            "name": "cdf_latency_box",
             "queries": [
               {
                 "name": "main_query",
                 "query": {
-                  "datasetName": "ds_cdf_ts",
+                  "datasetName": "ds_cdf_dist",
                   "fields": [
                     {
-                      "name": "ts",
-                      "expression": "`ts`"
+                      "name": "project_id",
+                      "expression": "`project_id`"
                     },
                     {
-                      "name": "percentile",
-                      "expression": "`percentile`"
-                    },
-                    {
-                      "name": "max(latency_s)",
-                      "expression": "MAX(`latency_s`)"
+                      "name": "replication_latency_s",
+                      "expression": "`replication_latency_s`"
                     }
                   ],
-                  "disaggregated": false
+                  "disaggregated": true
                 }
               }
             ],
             "spec": {
-              "version": 3,
-              "widgetType": "bar",
+              "version": 1,
+              "widgetType": "box",
               "encodings": {
                 "x": {
-                  "fieldName": "ts",
-                  "displayName": "Time",
-                  "scale": {
-                    "type": "temporal"
-                  }
+                  "fieldName": "project_id",
+                  "displayName": "Project"
                 },
                 "y": {
-                  "fieldName": "max(latency_s)",
-                  "displayName": "Replication latency (s)",
+                  "fieldName": "replication_latency_s",
+                  "displayName": "Replication latency (seconds)",
                   "scale": {
                     "type": "quantitative"
-                  },
-                  "format": {
-                    "type": "number",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 2
-                    }
-                  }
-                },
-                "color": {
-                  "fieldName": "percentile",
-                  "displayName": "Percentile",
-                  "scale": {
-                    "type": "categorical"
                   }
                 }
               },
               "frame": {
                 "showTitle": true,
-                "title": "CDF replication latency over time",
+                "title": "CDF replication latency distribution",
                 "showDescription": true,
-                "description": "Median and P95 by commit time (5-second buckets), slowest selected project. Postgres commit → written to the Delta table"
-              },
-              "mark": {
-                "layout": "group"
+                "description": "Per project, latest run. Seconds from the commit in Postgres until the change is written to the Delta table"
               }
             }
           },

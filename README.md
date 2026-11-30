@@ -60,7 +60,7 @@ flowchart LR
         direction TB
         HIST["CDF history tables<br/>lb_orders_history, one schema per project"]
         MON["Monitoring tables<br/>projects · query_latency · metrics_samples"]
-        VIEWS["Monitoring views<br/>v_lakebase_cost · v_compute_samples<br/>v_latency_by_op · v_cdf_timeseries · v_project_summary"]
+        VIEWS["Monitoring views<br/>v_lakebase_cost · v_compute_samples<br/>v_latency_by_op · v_cdf_latency_distribution · v_project_summary"]
     end
 
     DASH["AI/BI dashboard<br/>Lakebase fleet monitoring"]
