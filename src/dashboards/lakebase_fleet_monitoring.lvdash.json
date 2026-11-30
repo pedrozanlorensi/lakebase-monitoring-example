@@ -594,7 +594,7 @@
                       "expression": "`project_id`"
                     },
                     {
-                      "name": "sum(compute_cost_usd)",
+                      "name": "cost_usd",
                       "expression": "SUM(`compute_cost_usd`)"
                     }
                   ],
@@ -603,34 +603,24 @@
               }
             ],
             "spec": {
-              "version": 3,
-              "widgetType": "bar",
+              "version": 1,
+              "widgetType": "custom-vega-viz",
+              "jsonSpec": {
+                "type": "vega-lite",
+                "spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v5.json\", \"data\": {\"name\": \"databricks_query\"}, \"width\": \"container\", \"height\": \"container\", \"padding\": {\"left\": 5, \"top\": 5, \"bottom\": 5, \"right\": 60}, \"config\": {\"autosize\": {\"type\": \"fit\", \"contains\": \"padding\"}}, \"encoding\": {\"y\": {\"field\": \"project_id\", \"type\": \"nominal\", \"title\": null, \"sort\": \"ascending\", \"axis\": {\"labelFontSize\": 12, \"labelLimit\": 220}, \"scale\": {\"paddingInner\": 0.25, \"paddingOuter\": 0.15}}}, \"layer\": [{\"mark\": {\"type\": \"bar\", \"color\": \"#0072B2\"}, \"encoding\": {\"x\": {\"field\": \"cost_usd\", \"type\": \"quantitative\", \"title\": \"Cost in US dollars (list price)\", \"scale\": {\"zero\": true, \"nice\": true}, \"axis\": {\"format\": \"$,.2f\", \"titleFontSize\": 12, \"labelFontSize\": 12, \"grid\": true, \"tickCount\": 5}}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"cost_usd\", \"title\": \"Cost (USD, list price)\", \"format\": \"$,.2f\"}]}}, {\"mark\": {\"type\": \"text\", \"align\": \"left\", \"dx\": 5, \"fontSize\": 12, \"color\": \"#11171C\"}, \"encoding\": {\"x\": {\"field\": \"cost_usd\", \"type\": \"quantitative\"}, \"text\": {\"field\": \"cost_usd\", \"type\": \"quantitative\", \"format\": \"$,.2f\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"cost_usd\", \"title\": \"Cost (USD, list price)\", \"format\": \"$,.2f\"}]}}]}"
+              },
               "encodings": {
-                "x": {
-                  "fieldName": "sum(compute_cost_usd)",
-                  "displayName": "Cost in US dollars (list price)",
-                  "scale": {
-                    "type": "quantitative"
+                "fields": [
+                  {
+                    "fieldName": "project_id"
                   },
-                  "format": {
-                    "type": "number-currency",
-                    "currencyCode": "USD",
-                    "decimalPlaces": {
-                      "type": "exact",
-                      "places": 2
-                    }
+                  {
+                    "fieldName": "cost_usd"
                   }
-                },
-                "y": {
-                  "fieldName": "project_id",
-                  "displayName": "Project",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "label": {
-                  "show": true
-                }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
               },
               "frame": {
                 "showTitle": true,
@@ -661,7 +651,7 @@
                       "expression": "`project_id`"
                     },
                     {
-                      "name": "sum(storage_cost_usd)",
+                      "name": "cost_usd",
                       "expression": "SUM(`storage_cost_usd`)"
                     }
                   ],
@@ -670,34 +660,24 @@
               }
             ],
             "spec": {
-              "version": 3,
-              "widgetType": "bar",
+              "version": 1,
+              "widgetType": "custom-vega-viz",
+              "jsonSpec": {
+                "type": "vega-lite",
+                "spec": "{\"$schema\": \"https://vega.github.io/schema/vega-lite/v5.json\", \"data\": {\"name\": \"databricks_query\"}, \"width\": \"container\", \"height\": \"container\", \"padding\": {\"left\": 5, \"top\": 5, \"bottom\": 5, \"right\": 60}, \"config\": {\"autosize\": {\"type\": \"fit\", \"contains\": \"padding\"}}, \"encoding\": {\"y\": {\"field\": \"project_id\", \"type\": \"nominal\", \"title\": null, \"sort\": \"ascending\", \"axis\": {\"labelFontSize\": 12, \"labelLimit\": 220}, \"scale\": {\"paddingInner\": 0.25, \"paddingOuter\": 0.15}}}, \"layer\": [{\"mark\": {\"type\": \"bar\", \"color\": \"#0072B2\"}, \"encoding\": {\"x\": {\"field\": \"cost_usd\", \"type\": \"quantitative\", \"title\": \"Cost in US dollars (list price)\", \"scale\": {\"zero\": true, \"nice\": true}, \"axis\": {\"format\": \"$,.4f\", \"titleFontSize\": 12, \"labelFontSize\": 12, \"grid\": true, \"tickCount\": 5}}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"cost_usd\", \"title\": \"Cost (USD, list price)\", \"format\": \"$,.4f\"}]}}, {\"mark\": {\"type\": \"text\", \"align\": \"left\", \"dx\": 5, \"fontSize\": 12, \"color\": \"#11171C\"}, \"encoding\": {\"x\": {\"field\": \"cost_usd\", \"type\": \"quantitative\"}, \"text\": {\"field\": \"cost_usd\", \"type\": \"quantitative\", \"format\": \"$,.4f\"}, \"tooltip\": [{\"field\": \"project_id\", \"title\": \"Project\"}, {\"field\": \"cost_usd\", \"title\": \"Cost (USD, list price)\", \"format\": \"$,.4f\"}]}}]}"
+              },
               "encodings": {
-                "x": {
-                  "fieldName": "sum(storage_cost_usd)",
-                  "displayName": "Cost in US dollars (list price)",
-                  "scale": {
-                    "type": "quantitative"
+                "fields": [
+                  {
+                    "fieldName": "project_id"
                   },
-                  "format": {
-                    "type": "number-currency",
-                    "currencyCode": "USD",
-                    "decimalPlaces": {
-                      "type": "max",
-                      "places": 4
-                    }
+                  {
+                    "fieldName": "cost_usd"
                   }
-                },
-                "y": {
-                  "fieldName": "project_id",
-                  "displayName": "Project",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "label": {
-                  "show": true
-                }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
               },
               "frame": {
                 "showTitle": true,
