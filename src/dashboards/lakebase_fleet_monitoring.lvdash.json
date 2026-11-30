@@ -564,15 +564,8 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "project_id",
-                  "displayName": "Project",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
                   "fieldName": "sum(compute_cost_usd)",
-                  "displayName": "Compute cost (USD)",
+                  "displayName": "Cost in US dollars (list price)",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -585,12 +578,15 @@
                     }
                   }
                 },
-                "color": {
+                "y": {
                   "fieldName": "project_id",
                   "displayName": "Project",
                   "scale": {
                     "type": "categorical"
                   }
+                },
+                "label": {
+                  "show": true
                 }
               },
               "frame": {
@@ -635,15 +631,8 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "project_id",
-                  "displayName": "Project",
-                  "scale": {
-                    "type": "categorical"
-                  }
-                },
-                "y": {
                   "fieldName": "sum(storage_cost_usd)",
-                  "displayName": "Storage cost (USD)",
+                  "displayName": "Cost in US dollars (list price)",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -656,12 +645,15 @@
                     }
                   }
                 },
-                "color": {
+                "y": {
                   "fieldName": "project_id",
                   "displayName": "Project",
                   "scale": {
                     "type": "categorical"
                   }
+                },
+                "label": {
+                  "show": true
                 }
               },
               "frame": {
