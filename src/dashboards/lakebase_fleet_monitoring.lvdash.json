@@ -212,8 +212,8 @@
                     "type": "number-currency",
                     "currencyCode": "USD",
                     "decimalPlaces": {
-                      "type": "max",
-                      "places": 4
+                      "type": "exact",
+                      "places": 2
                     }
                   }
                 }
@@ -222,7 +222,7 @@
                 "showTitle": true,
                 "title": "Compute cost",
                 "showDescription": true,
-                "description": "List price, billed so far"
+                "description": "USD at list price, billed so far"
               }
             }
           },
@@ -272,7 +272,7 @@
                 "showTitle": true,
                 "title": "Storage cost",
                 "showDescription": true,
-                "description": "List price, billed so far"
+                "description": "USD at list price, billed so far"
               }
             }
           },
@@ -572,7 +572,7 @@
                 },
                 "y": {
                   "fieldName": "sum(compute_cost_usd)",
-                  "displayName": "Compute cost ($)",
+                  "displayName": "Compute cost (USD)",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -580,8 +580,8 @@
                     "type": "number-currency",
                     "currencyCode": "USD",
                     "decimalPlaces": {
-                      "type": "max",
-                      "places": 4
+                      "type": "exact",
+                      "places": 2
                     }
                   }
                 },
@@ -597,7 +597,7 @@
                 "showTitle": true,
                 "title": "Compute cost by project",
                 "showDescription": true,
-                "description": "DBUs billed × list price, since project creation"
+                "description": "US dollars at list price, since project creation"
               }
             }
           },
@@ -643,7 +643,7 @@
                 },
                 "y": {
                   "fieldName": "sum(storage_cost_usd)",
-                  "displayName": "Storage cost ($)",
+                  "displayName": "Storage cost (USD)",
                   "scale": {
                     "type": "quantitative"
                   },
@@ -668,7 +668,7 @@
                 "showTitle": true,
                 "title": "Storage cost by project",
                 "showDescription": true,
-                "description": "DSUs billed × list price, since project creation"
+                "description": "US dollars at list price, since project creation"
               }
             }
           },
@@ -743,7 +743,7 @@
                 "showTitle": true,
                 "title": "Hourly cost by type",
                 "showDescription": true,
-                "description": "Compute and storage, all selected projects"
+                "description": "US dollars at list price, compute and storage, all selected projects"
               }
             }
           },
@@ -983,7 +983,7 @@
             ],
             "spec": {
               "version": 3,
-              "widgetType": "line",
+              "widgetType": "bar",
               "encodings": {
                 "x": {
                   "fieldName": "ts",
@@ -1019,6 +1019,9 @@
                 "title": "CDF replication latency over time",
                 "showDescription": true,
                 "description": "Median and P95 by commit time (5-second buckets), slowest selected project. Postgres commit → written to the Delta table"
+              },
+              "mark": {
+                "layout": "group"
               }
             }
           },
