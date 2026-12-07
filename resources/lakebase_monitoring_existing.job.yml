@@ -1,0 +1,21 @@
+resources:
+  jobs:
+    lakebase_monitoring_existing:
+      name: lakebase-monitoring-existing-projects
+      description: Monitoring only, for Lakebase projects you already run. Registers them (read-only on Lakebase) and refreshes the monitoring views. Does not create projects or run the load test.
+      tasks:
+        - task_key: register_existing_projects
+          notebook_task:
+            notebook_path: ../src/notebooks/00_register_existing_projects.py
+            base_parameters:
+              catalog: ${var.catalog}
+              monitoring_schema: ${var.monitoring_schema}
+              existing_projects: ${var.existing_projects}
+        - task_key: create_monitoring_views
+          depends_on:
+            - task_key: register_existing_projects
+          notebook_task:
+            notebook_path: ../src/notebooks/03_create_monitoring_views.py
+            base_parameters:
+              catalog: ${var.catalog}
+              monitoring_schema: ${var.monitoring_schema}

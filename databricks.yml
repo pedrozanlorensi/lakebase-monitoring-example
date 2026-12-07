@@ -21,6 +21,9 @@ variables:
     default: "5"
   warehouse_id:
     description: SQL warehouse used by the dashboard.
+  existing_projects:
+    description: Monitoring-only job. Ids of existing Lakebase projects to monitor, comma-separated, or * for every project in the workspace.
+    default: "*"
 
 targets:
   dev:

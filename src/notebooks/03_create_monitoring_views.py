@@ -142,17 +142,29 @@ FROM {MON}.v_lakebase_cost GROUP BY ALL ORDER BY 1, 2
 # MAGIC | `processing_latency_s` | `processed_at − source_ts`: typically milliseconds, **not** the time to reach Delta |
 # MAGIC
 # MAGIC Deletes and update pre-images carry no fresh source timestamp, so they are counted but have no latency.
+# MAGIC
+# MAGIC Only projects with this repo's `lb_orders_history` table are included. Projects registered by notebook 00
+# MAGIC (monitoring only) have none, so for them `cdf_events` is empty.
 
 # COMMAND ----------
 
 selects = []
 for p in projects:
+    if not p["uc_schema"] or not spark.catalog.tableExists(f"{p['uc_catalog']}.{p['uc_schema']}.lb_orders_history"):
+        continue
     selects.append(f"""
     SELECT '{p['project_id']}' AS project_id, id, _pg_change_type AS change_type, _pg_lsn AS pg_lsn,
            to_timestamp(concat(date_format(_timestamp, "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"), 'Z')) AS processed_at,
            _metadata.file_modification_time AS delta_written_at,
            CASE _pg_change_type WHEN 'insert' THEN created_at WHEN 'update_postimage' THEN updated_at END AS source_ts
     FROM {p['uc_catalog']}.{p['uc_schema']}.lb_orders_history""")
+
+if not selects:  # no project has the CDF table: keep the view (the dashboard reads it) but empty
+    selects.append("""
+    SELECT CAST(NULL AS STRING) AS project_id, CAST(NULL AS BIGINT) AS id, CAST(NULL AS STRING) AS change_type,
+           CAST(NULL AS STRING) AS pg_lsn, CAST(NULL AS TIMESTAMP) AS processed_at,
+           CAST(NULL AS TIMESTAMP) AS delta_written_at, CAST(NULL AS TIMESTAMP) AS source_ts
+    WHERE false""")
 
 spark.sql(f"""
 CREATE OR REPLACE VIEW {MON}.cdf_events AS
