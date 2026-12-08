@@ -1051,7 +1051,7 @@
                 "showTitle": true,
                 "title": "CDF replication latency distribution",
                 "showDescription": true,
-                "description": "Per project, latest run. Seconds from the write in Postgres until the change is written to the Delta table"
+                "description": "Per project, latest run. Seconds from when CDF received the committed change until the Delta commit that made it visible"
               }
             }
           },

@@ -10,7 +10,7 @@
 # MAGIC |---|---|
 # MAGIC | 1 | Create the projects (Postgres 17, autoscaling min/max CU from the widgets) |
 # MAGIC | 2 | Create the `public.orders` table with `REPLICA IDENTITY FULL` + monitoring extensions |
-# MAGIC | 3 | Create one UC schema per project and a CDF config that replicates `public` into it |
+# MAGIC | 3 | Create one UC schema per project and a CDF config that replicates `public` into it, then enable Delta row tracking on the history table |
 # MAGIC | 4 | Write the project registry to `<catalog>.<monitoring_schema>.projects` (read by notebooks 02 and 03). It stores each project's `project_uid`, the key that `system.billing.usage` uses in `usage_metadata.project_id` |
 # MAGIC
 # MAGIC The notebook is idempotent: re-running it skips anything that already exists.
@@ -231,6 +231,36 @@ def ensure_cdf(project_id):
 
 cdf_results = [ensure_cdf(p) for p in PROJECT_IDS]
 for r in cdf_results:
+    print(r)
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### Row tracking on the CDF history tables
+# MAGIC Notebook 03 measures CDF replication latency up to the **Delta commit** that made each change visible:
+# MAGIC `DESCRIBE HISTORY` gives the commit time of every version, and each row's `_metadata.row_commit_version`
+# MAGIC says which version committed it. That column needs Delta row tracking, so it is enabled here once the feed
+# MAGIC has created the history table. Rows written before row tracking was enabled get the backfill version, not
+# MAGIC their real commit, and are left out of the latency.
+
+# COMMAND ----------
+
+
+def enable_row_tracking(project_id, timeout_s=900):
+    table = f"{CATALOG}.{uc_schema_for(project_id)}.lb_orders_history"
+    deadline = time.time() + timeout_s
+    while not spark.catalog.tableExists(table):  # the feed creates it with its first snapshot
+        if time.time() > deadline:
+            raise TimeoutError(f"{table} was not created by the feed within {timeout_s}s")
+        time.sleep(15)
+    props = {r["key"]: r["value"] for r in spark.sql(f"SHOW TBLPROPERTIES {table}").collect()}
+    if props.get("delta.enableRowTracking") == "true":
+        return project_id, table, "already enabled"
+    spark.sql(f"ALTER TABLE {table} SET TBLPROPERTIES ('delta.enableRowTracking' = 'true')")
+    return project_id, table, "enabled"
+
+
+for r in [enable_row_tracking(p) for p in PROJECT_IDS]:
     print(r)
 
 # COMMAND ----------

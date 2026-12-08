@@ -12,7 +12,8 @@
 # MAGIC | `v_billing_status` | `v_lakebase_cost` | one row | Billing data freshness note |
 # MAGIC | `v_compute_samples` | `metrics_samples` (notebook 02) | project × sample | CU utilization, database load |
 # MAGIC | `v_latency_by_op` | `query_latency` (notebook 02) | project × operation | P95 latency by operation |
-# MAGIC | `cdf_events` | each project's `lb_orders_history` (Lakebase CDF) | replicated change | base for the CDF views |
+# MAGIC | `cdf_commits` | `DESCRIBE HISTORY` of each `lb_orders_history` (table, rewritten each run) | Delta version | commit time for the CDF latency |
+# MAGIC | `cdf_events` | each project's `lb_orders_history` (Lakebase CDF) + `cdf_commits` | replicated change | base for the CDF views |
 # MAGIC | `v_cdf_latency_distribution` | `cdf_events` | project × percentile (P0 to P100) | CDF replication latency distribution |
 # MAGIC | `v_project_summary` | all of the above | project | KPI tiles and the detail table |
 # MAGIC
@@ -128,58 +129,81 @@ FROM {MON}.v_lakebase_cost GROUP BY ALL ORDER BY 1, 2
 # MAGIC ## CDF replication latency
 # MAGIC [Lakebase Change Data Feed](https://docs.databricks.com/aws/en/oltp/projects/lakebase-cdf) captures every insert, update and delete from the Postgres write-ahead
 # MAGIC log and stores it as a new row in a Unity Catalog managed Delta table, **batched and flushed every ~15 seconds**.
-# MAGIC Replication latency is therefore expected to range from a few seconds up to about 15 seconds, depending on
-# MAGIC where in the batch window a change was committed.
+# MAGIC Replication latency is the time from when the feed received a committed change until the Delta commit that
+# MAGIC made it visible in the table.
 # MAGIC
 # MAGIC `cdf_events` unions the `lb_orders_history` table of every project. For each replicated change:
 # MAGIC
 # MAGIC | Column | Definition |
 # MAGIC |---|---|
-# MAGIC | `source_ts` | Commit time in Postgres: `created_at` for inserts, `updated_at` for updates (both set with `clock_timestamp()`) |
-# MAGIC | `delta_written_at` | When the Delta data file holding the row was written (`_metadata.file_modification_time`) |
-# MAGIC | `replication_latency_s` | `delta_written_at − source_ts`: how long until the change was available in the Delta table |
-# MAGIC | `processed_at` | The feed's `_timestamp` column: when the change was processed, before the batch is flushed |
-# MAGIC | `processing_latency_s` | `processed_at − source_ts`: typically milliseconds, **not** the time to reach Delta |
+# MAGIC | `cdf_received_at` | The feed's `_timestamp` column: when the Postgres transaction was committed and the feed received the change, before it is processed |
+# MAGIC | `commit_version` | `_metadata.row_commit_version`: the Delta version that committed the row (needs row tracking, enabled by notebook 01) |
+# MAGIC | `delta_committed_at` | Commit time of that version, from `DESCRIBE HISTORY`: when the change became visible to readers |
+# MAGIC | `replication_latency_s` | `delta_committed_at − cdf_received_at` |
 # MAGIC
-# MAGIC Deletes and update pre-images carry no fresh source timestamp, so they are counted but have no latency.
-# MAGIC
-# MAGIC Only projects with this repo's `lb_orders_history` table are included. Projects registered by notebook 00
-# MAGIC (monitoring only) have none, so for them `cdf_events` is empty.
+# MAGIC Commit times come from `cdf_commits`, a snapshot of `DESCRIBE HISTORY` for each table, rewritten on every run
+# MAGIC of this notebook (a view cannot call `DESCRIBE HISTORY`). Only versions written by the feed
+# MAGIC (`wal2delta.append`) are kept, so rows written before row tracking was enabled, which carry the backfill
+# MAGIC version, have no latency. Only projects with this repo's `lb_orders_history` table are included. Projects
+# MAGIC registered by notebook 00 (monitoring only) have none, so for them `cdf_events` is empty.
 
 # COMMAND ----------
 
-selects = []
+from pyspark.sql import functions as F
+
+cdf_tables = []
 for p in projects:
-    if not p["uc_schema"] or not spark.catalog.tableExists(f"{p['uc_catalog']}.{p['uc_schema']}.lb_orders_history"):
-        continue
+    if p["uc_schema"] and spark.catalog.tableExists(f"{p['uc_catalog']}.{p['uc_schema']}.lb_orders_history"):
+        cdf_tables.append((p["project_id"], f"{p['uc_catalog']}.{p['uc_schema']}.lb_orders_history"))
+
+
+def row_tracking_enabled(table):
+    props = {r["key"]: r["value"] for r in spark.sql(f"SHOW TBLPROPERTIES {table}").collect()}
+    return props.get("delta.enableRowTracking") == "true"
+
+
+# Delta commit time of every version the feed wrote
+commits = spark.createDataFrame([], "project_id string, version long, committed_at timestamp")
+for pid, table in cdf_tables:
+    commits = commits.unionByName(
+        spark.sql(f"DESCRIBE HISTORY {table}")
+        .where("operation = 'wal2delta.append'")
+        .select(F.lit(pid).alias("project_id"), F.col("version").cast("long"), F.col("timestamp").alias("committed_at"))
+    )
+commits.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{MON}.cdf_commits")
+
+selects = []
+for pid, table in cdf_tables:
+    version = "_metadata.row_commit_version" if row_tracking_enabled(table) else "CAST(NULL AS BIGINT)"
+    if version.startswith("CAST"):
+        print(f"{table}: row tracking is off, so its changes have no latency. Re-run notebook 01 to enable it.")
     selects.append(f"""
-    SELECT '{p['project_id']}' AS project_id, id, _pg_change_type AS change_type, _pg_lsn AS pg_lsn,
-           to_timestamp(concat(date_format(_timestamp, "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"), 'Z')) AS processed_at,
-           _metadata.file_modification_time AS delta_written_at,
-           CASE _pg_change_type WHEN 'insert' THEN created_at WHEN 'update_postimage' THEN updated_at END AS source_ts
-    FROM {p['uc_catalog']}.{p['uc_schema']}.lb_orders_history""")
+    SELECT '{pid}' AS project_id, id, _pg_change_type AS change_type, _pg_lsn AS pg_lsn,
+           to_timestamp(concat(date_format(_timestamp, "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"), 'Z')) AS cdf_received_at,
+           {version} AS commit_version
+    FROM {table}""")
 
 if not selects:  # no project has the CDF table: keep the view (the dashboard reads it) but empty
     selects.append("""
     SELECT CAST(NULL AS STRING) AS project_id, CAST(NULL AS BIGINT) AS id, CAST(NULL AS STRING) AS change_type,
-           CAST(NULL AS STRING) AS pg_lsn, CAST(NULL AS TIMESTAMP) AS processed_at,
-           CAST(NULL AS TIMESTAMP) AS delta_written_at, CAST(NULL AS TIMESTAMP) AS source_ts
+           CAST(NULL AS STRING) AS pg_lsn, CAST(NULL AS TIMESTAMP) AS cdf_received_at,
+           CAST(NULL AS BIGINT) AS commit_version
     WHERE false""")
 
 spark.sql(f"""
 CREATE OR REPLACE VIEW {MON}.cdf_events AS
-SELECT project_id, id, change_type, pg_lsn, source_ts, processed_at, delta_written_at,
-       (unix_micros(delta_written_at) - unix_micros(source_ts)) / 1e6 AS replication_latency_s,
-       (unix_micros(processed_at) - unix_micros(source_ts)) / 1e6 AS processing_latency_s
-FROM ({' UNION ALL '.join(selects)})
+SELECT e.project_id, e.id, e.change_type, e.pg_lsn, e.cdf_received_at, e.commit_version,
+       c.committed_at AS delta_committed_at,
+       (unix_micros(c.committed_at) - unix_micros(e.cdf_received_at)) / 1e6 AS replication_latency_s
+FROM ({' UNION ALL '.join(selects)}) e
+LEFT JOIN {MON}.cdf_commits c ON c.project_id = e.project_id AND c.version = e.commit_version
 """)
 
 display(spark.sql(f"""
-SELECT project_id, change_type, count(*) AS events,
+SELECT project_id, change_type, count(*) AS events, count(replication_latency_s) AS events_with_latency,
        round(percentile_approx(replication_latency_s, 0.50), 2) AS p50_latency_s,
        round(percentile_approx(replication_latency_s, 0.95), 2) AS p95_latency_s,
-       round(max(replication_latency_s), 2) AS max_latency_s,
-       round(percentile_approx(processing_latency_s, 0.95), 3) AS p95_processing_latency_s
+       round(max(replication_latency_s), 2) AS max_latency_s
 FROM {MON}.cdf_events GROUP BY ALL ORDER BY 1, 2
 """))
 
@@ -245,7 +269,7 @@ FROM (
          percentile_approx(replication_latency_s, array({QUANTILES}), 10000) AS quantiles
   FROM {MON}.cdf_events
   WHERE replication_latency_s IS NOT NULL
-    AND source_ts >= (SELECT min(sampled_at) FROM {MON}.metrics_samples WHERE run_id = {LATEST})
+    AND cdf_received_at >= (SELECT min(sampled_at) FROM {MON}.metrics_samples WHERE run_id = {LATEST})
   GROUP BY project_id
 )
 LATERAL VIEW posexplode(quantiles) q AS pct, latency_s
@@ -277,7 +301,7 @@ cdf AS (
          max(replication_latency_s) AS max_cdf_latency_s
   FROM {MON}.cdf_events
   WHERE replication_latency_s IS NOT NULL
-    AND source_ts >= (SELECT min(sampled_at) FROM {MON}.metrics_samples WHERE run_id = {LATEST})
+    AND cdf_received_at >= (SELECT min(sampled_at) FROM {MON}.metrics_samples WHERE run_id = {LATEST})
   GROUP BY project_id
 ),
 cost AS (
@@ -309,7 +333,7 @@ display(spark.table(f"{MON}.v_project_summary").orderBy("project_id"))
 
 import json
 
-VIEWS = ["v_lakebase_cost", "v_lakebase_cost_dashboard", "v_billing_status", "cdf_events", "v_compute_samples", "v_latency_by_op", "v_cdf_latency_distribution", "v_project_summary"]
+VIEWS = ["v_lakebase_cost", "v_lakebase_cost_dashboard", "v_billing_status", "cdf_commits", "cdf_events", "v_compute_samples", "v_latency_by_op", "v_cdf_latency_distribution", "v_project_summary"]
 row_counts = {v: spark.table(f"{MON}.{v}").count() for v in VIEWS}
 print(row_counts)
 dbutils.notebook.exit(json.dumps(row_counts))

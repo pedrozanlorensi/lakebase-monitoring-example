@@ -57,7 +57,7 @@ It deploys as a Declarative Automation Bundle: one job, three notebooks, one das
 | **Compute cost** | `system.billing.usage` × `system.billing.list_prices` | Billed since each project was created, list price |
 | **CU utilization** | Database load ÷ allocated vCPUs, sampled in each project | Latest load-test run |
 | **P95 query latency** | Client-side timing of every statement | Latest load-test run |
-| **CDF replication latency** | CDF history tables in Unity Catalog: Postgres commit time vs. Delta file write time | Latest load-test run |
+| **CDF replication latency** | CDF history tables in Unity Catalog: when the feed received each committed change vs. the Delta commit that made it visible | Latest load-test run |
 
 ## The journey in 4 steps
 
@@ -120,14 +120,17 @@ compute and the Lakebase endpoint.
 
 **CDF replication latency.** [Lakebase Change Data Feed](https://docs.databricks.com/aws/en/oltp/projects/lakebase-cdf) captures every insert, update and delete
 from the Postgres write-ahead log and stores it as a new row in a Unity Catalog managed Delta table, batched
-and flushed every ~15 seconds. Replication latency here is the time from the commit in Postgres (`created_at`
-or `updated_at`, both set with `clock_timestamp()`) until the Delta data file holding the change was written
-(`_metadata.file_modification_time`). With ~15-second batches it ranges from a few seconds up to about 15
-seconds, depending on where in the batch window a change was committed. The history table's own `_timestamp`
-column records when the change was processed, which happens milliseconds after the commit and before the
-batch is flushed; the views expose it separately as `processing_latency_s` and it is not the time to reach
-Delta. Deletes and update pre-images are counted as events but carry no fresh source timestamp, so they have
-no latency.
+and flushed every ~15 seconds. Replication latency here is the time from when the feed received a committed
+change until the change was visible in the Delta table:
+
+| | Column | Why this one |
+| --- | --- | --- |
+| **Start** | The history table's `_timestamp` | It is set when the Postgres transaction is committed and the feed receives the change. Row columns such as `created_at` are set when the statement runs, which can be long before the commit in a multi-statement transaction |
+| **End** | Commit time of the Delta version that wrote the row: `DESCRIBE HISTORY` timestamp for the row's `_metadata.row_commit_version` | The feed writes the Parquet file first and commits the Delta transaction after. The change is only visible to readers at the commit, so the file modification time would understate the latency |
+
+`_metadata.row_commit_version` needs Delta row tracking, which notebook 01 enables on each history table.
+Rows written before it was enabled carry the backfill version instead of their real commit, so they have no
+latency. Every change type (insert, update pre- and post-image, delete) gets a latency.
 
 ## Measured results
 
@@ -139,7 +142,7 @@ From a run on 2026-11-26 with 5 projects, each autoscaling between 0.5 and 4 CU.
 | Ingest | 500,000 rows (100,000 per project) in 500-row batches; P95 batch latency 146 to 162 ms |
 | Reads | P95 across all reads about 12 ms per project; by type: point lookup 9.7 to 9.9 ms, index lookup 10.0 to 10.2 ms, range scan 12.5 to 13.4 ms, aggregate 15.3 to 16.2 ms |
 | Updates and deletes | P95 4.9 to 6.3 ms for single-row updates, 4.7 to 6.3 ms for single-row deletes |
-| CDF replication | 552,500 change events replicated (inserts, update pre- and post-images, deletes); time to reach Delta: median 2.8 to 7.7 s and P95 4.6 to 9.4 s per project, worst single event 15.2 s, in line with the ~15-second batches |
+| CDF replication | Rerun on 2026-12-08 with the commit-based definition: 552,500 change events replicated (inserts, update pre- and post-images, deletes), all with a latency; from receipt by the feed to the Delta commit: median 4.2 to 10.7 s and P95 8.3 to 12.2 s per project, worst single event 15.5 s, in line with the ~15-second batches. The Delta commit came 0.4 s (median) to 1.0 s (P95) after the data file was written |
 | CU utilization | 19% to 21% average per project over the run |
 | Cost | First 14 hours, 5 projects, list price: $15.62 compute (60.07 DBUs) and $0.0024 storage. View totals matched the raw `system.billing.usage` rows, and every usage record matched exactly one list price |
 
@@ -150,6 +153,8 @@ From a run on 2026-11-26 with 5 projects, each autoscaling between 0.5 and 4 CU.
 | Cost from `system.billing`, never estimated | Billing records arrive a few hours after the usage, so a new project shows $0 at first; the dashboard states how fresh the billing data is |
 | List price (`pricing.effective_list`) | Not the invoiced amount for accounts with negotiated pricing |
 | One Unity Catalog schema per project for CDF | Every project replicates a table with the same name, so they cannot share a schema; a `cdf_events` view unions them |
+| Row tracking on the CDF history tables | Needed for `_metadata.row_commit_version`, the only way to tie a row to its Delta commit. It adds a table feature the feed's tables do not have by default; the feed kept writing normally with it enabled |
+| Delta commit times in a table (`cdf_commits`) | A view cannot call `DESCRIBE HISTORY`, so notebook 03 snapshots it on every run; CDF latency is current as of the last run, like the other performance views |
 | Latency measured at the client | Includes the network round trip, which is what an application sees; server-side statement statistics are saved separately in `pg_stat_statements_snapshot` |
 | CU utilization sampled inside each project | Covers the load-test window only; it does not depend on any preview feature |
 | Views, not materialized tables | The dashboard always reads current billing data; every refresh queries the system tables |
