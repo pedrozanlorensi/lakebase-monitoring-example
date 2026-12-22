@@ -22,7 +22,7 @@ variables:
   warehouse_id:
     description: SQL warehouse used by the dashboard.
   existing_projects:
-    description: Monitoring-only job. Ids of existing Lakebase projects to monitor, comma-separated, or * for every project in the workspace.
+    description: Monitoring-only job. Ids of existing Lakebase projects to monitor, separated by spaces, or * for every project in the workspace.
     default: "*"
   enable_row_tracking:
     description: Monitoring-only job. Turn on Delta row tracking on CDF history tables that do not have it, which CDF replication latency needs ("true" or "false").

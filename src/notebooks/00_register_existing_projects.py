@@ -27,7 +27,7 @@
 
 dbutils.widgets.text("catalog", "main", "UC catalog")
 dbutils.widgets.text("monitoring_schema", "lakebase_monitoring", "UC schema for monitoring tables")
-dbutils.widgets.text("existing_projects", "*", "Project ids, comma-separated, or * for all")
+dbutils.widgets.text("existing_projects", "*", "Project ids, separated by spaces or commas, or * for all")
 dbutils.widgets.dropdown("enable_row_tracking", "true", ["true", "false"], "Enable row tracking on CDF history tables")
 
 CATALOG = dbutils.widgets.get("catalog")
@@ -44,6 +44,7 @@ ENABLE_ROW_TRACKING = dbutils.widgets.get("enable_row_tracking").strip().lower()
 
 # COMMAND ----------
 
+import re
 from datetime import datetime, timezone
 
 from databricks.sdk import WorkspaceClient
@@ -75,7 +76,8 @@ def project_id_of(project):
 if EXISTING in ("", "*"):
     projects = list_all("projects", "projects")
 else:
-    projects = [api("GET", f"projects/{pid.strip()}") for pid in EXISTING.split(",") if pid.strip()]
+    # ids separated by spaces or commas (the CLI's --var splits on commas, so spaces are easier to pass)
+    projects = [api("GET", f"projects/{pid}") for pid in re.split(r"[\s,]+", EXISTING) if pid]
 
 if not projects:
     raise ValueError("No Lakebase projects found. Set existing_projects to your project ids, or check that the job identity can see them.")

@@ -12,16 +12,16 @@ databricks bundle deploy \
   --var catalog=<catalog> \
   --var monitoring_schema=<schema> \
   --var warehouse_id=<sql-warehouse-id> \
-  --var existing_projects=<project-id-1>,<project-id-2>
+  --var "existing_projects=<project-id-1> <project-id-2>"
 
 databricks bundle run lakebase_monitoring_existing \
   --var catalog=<catalog> \
   --var monitoring_schema=<schema> \
   --var warehouse_id=<sql-warehouse-id> \
-  --var existing_projects=<project-id-1>,<project-id-2>
+  --var "existing_projects=<project-id-1> <project-id-2>"
 ```
 
-Leave out `existing_projects` (or set it to `*`) to monitor every project the job can see in the workspace. Pass the same variables to `deploy` and `run`: the job keeps the values of the last deploy.
+Separate the project ids with spaces (the CLI splits `--var` values on commas). Leave out `existing_projects` (or set it to `*`) to monitor every project the job can see in the workspace. Pass the same variables to `deploy` and `run`: the job keeps the values of the last deploy.
 Then open the **Lakebase fleet monitoring** dashboard.
 
 | | |
@@ -63,7 +63,7 @@ databricks bundle run lakebase_monitoring_existing \
   --var catalog=<catalog> \
   --var monitoring_schema=<schema> \
   --var warehouse_id=<sql-warehouse-id> \
-  --var existing_projects=<project-id-1>,<project-id-2>
+  --var "existing_projects=<project-id-1> <project-id-2>"
 ```
 
 **Every hour.** The job has an hourly schedule that is paused by default. Turn it on by deploying again with
@@ -74,7 +74,7 @@ databricks bundle deploy \
   --var catalog=<catalog> \
   --var monitoring_schema=<schema> \
   --var warehouse_id=<sql-warehouse-id> \
-  --var existing_projects=<project-id-1>,<project-id-2> \
+  --var "existing_projects=<project-id-1> <project-id-2>" \
   --var refresh_schedule=UNPAUSED
 ```
 
@@ -242,7 +242,10 @@ databricks bundle run lakebase_monitoring --only load_test,create_monitoring_vie
 | `project_prefix` | `lb-monitoring-demo` | Projects are named `<prefix>-01`, `<prefix>-02`, ... |
 | `num_projects` | `5` | Number of projects |
 | `warehouse_id` | none, required | SQL warehouse used by the dashboard |
-| `existing_projects` | `*` | Monitoring-only job: project ids to monitor, comma-separated, or `*` for all |
+| `existing_projects` | `*` | Monitoring-only job: project ids to monitor, separated by spaces, or `*` for all |
+| `enable_row_tracking` | `true` | Monitoring-only job: turn on Delta row tracking on CDF history tables, which CDF latency needs |
+| `cdf_lookback_days` | `7` | Days of CDF changes the latency covers, for projects without a load test |
+| `refresh_schedule` | `PAUSED` | Monitoring-only job: hourly schedule, `PAUSED` or `UNPAUSED` |
 
 The notebooks also run on their own: each takes the same values as widgets.
 
