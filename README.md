@@ -11,7 +11,8 @@ create projects, tables, CDF configurations or test data.
 databricks bundle deploy \
   --var catalog=<catalog> \
   --var monitoring_schema=<schema> \
-  --var warehouse_id=<sql-warehouse-id>
+  --var warehouse_id=<sql-warehouse-id> \
+  --var existing_projects=<project-id-1>,<project-id-2>
 
 databricks bundle run lakebase_monitoring_existing \
   --var catalog=<catalog> \
@@ -20,7 +21,7 @@ databricks bundle run lakebase_monitoring_existing \
   --var existing_projects=<project-id-1>,<project-id-2>
 ```
 
-Leave out `existing_projects` (or set it to `*`) to monitor every project the job can see in the workspace.
+Leave out `existing_projects` (or set it to `*`) to monitor every project the job can see in the workspace. Pass the same variables to `deploy` and `run`: the job keeps the values of the last deploy.
 Then open the **Lakebase fleet monitoring** dashboard.
 
 | | |
@@ -28,7 +29,7 @@ Then open the **Lakebase fleet monitoring** dashboard.
 | **What you get** | Storage cost and compute cost per project, from `system.billing`, and CDF replication latency for every table your CDF configurations replicate, per project and per table, with the project and billing date filters |
 | **What stays empty** | CU utilization and P95 query latency. In this repo they are measured by the load test, so they only exist for the demo projects |
 | **What it writes** | To `<catalog>.<schema>`: the `projects` and `cdf_tables` registries, two empty load-test tables and the monitoring views. Use a schema of its own, because the job replaces both registries. It also turns on Delta row tracking on CDF history tables that do not have it (see below) |
-| **When to re-run** | To refresh CDF replication latency, and when you add projects or CDF tables. Cost is a view over the system tables, so it stays current on its own. Each run ends by refreshing the dashboard, so it shows the new numbers right away. The job has an hourly schedule, paused by default: resume it in the Jobs UI to keep everything current |
+| **When to re-run** | To refresh CDF replication latency, and when you add projects or CDF tables. Cost is a view over the system tables, so it stays current on its own. Each run ends by refreshing the dashboard, so it shows the new numbers right away. The job has an hourly schedule, paused by default (see [Refreshing the dashboard](#refreshing-the-dashboard)) |
 | **Needs** | `SELECT` on `system.billing.usage` and `system.billing.list_prices`, permission to view the projects, `SELECT` on the CDF history tables (`MODIFY` to turn on row tracking), a SQL warehouse, serverless compute, and Databricks CLI 0.281.0 or later |
 
 ### CDF replication latency on your own tables
@@ -47,6 +48,39 @@ the last 7 days of changes; change it with `--var cdf_lookback_days=<days>`.
   job turns it on where it is off; the feed keeps writing normally, and only changes written after that get a
   latency. To leave your tables untouched, deploy and run with `--var enable_row_tracking=false`; tables without
   row tracking are listed but show no latency.
+
+### Refreshing the dashboard
+
+Cost is always current: it is a view over the billing system tables, so opening or refreshing the dashboard is
+enough. Everything else updates when the job runs. Each run picks up new projects and CDF tables, refreshes
+CDF replication latency, and ends by refreshing the dashboard. There are two ways to run it.
+
+**On demand.** Run the job again with the same variables, or open the job in **Jobs & Pipelines** and click
+**Run now**:
+
+```bash
+databricks bundle run lakebase_monitoring_existing \
+  --var catalog=<catalog> \
+  --var monitoring_schema=<schema> \
+  --var warehouse_id=<sql-warehouse-id> \
+  --var existing_projects=<project-id-1>,<project-id-2>
+```
+
+**Every hour.** The job has an hourly schedule that is paused by default. Turn it on by deploying again with
+`refresh_schedule=UNPAUSED`:
+
+```bash
+databricks bundle deploy \
+  --var catalog=<catalog> \
+  --var monitoring_schema=<schema> \
+  --var warehouse_id=<sql-warehouse-id> \
+  --var existing_projects=<project-id-1>,<project-id-2> \
+  --var refresh_schedule=UNPAUSED
+```
+
+Deploy with `refresh_schedule=PAUSED` to turn it off again. To run it more or less often, change
+`quartz_cron_expression` in [`resources/lakebase_monitoring_existing.job.yml`](resources/lakebase_monitoring_existing.job.yml) and deploy again.
+Pass the same variables on every deploy: the scheduled runs use the values from the last deploy.
 
 `bundle deploy` also deploys the demo job (`lakebase_monitoring`), but it does nothing until you run it. To
 remove everything, run `databricks bundle destroy` with the same variables and drop `<catalog>.<schema>`.
