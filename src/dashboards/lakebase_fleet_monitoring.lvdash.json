@@ -721,7 +721,7 @@
         },
         {
           "widget": {
-            "name": "cost_hourly",
+            "name": "cost_daily",
             "queries": [
               {
                 "name": "main_query",
@@ -729,8 +729,8 @@
                   "datasetName": "ds_cost",
                   "fields": [
                     {
-                      "name": "hourly(usage_hour)",
-                      "expression": "DATE_TRUNC(\"HOUR\", `usage_hour`)"
+                      "name": "daily(usage_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `usage_date`)"
                     },
                     {
                       "name": "cost_type",
@@ -750,8 +750,8 @@
               "widgetType": "bar",
               "encodings": {
                 "x": {
-                  "fieldName": "hourly(usage_hour)",
-                  "displayName": "Hour",
+                  "fieldName": "daily(usage_date)",
+                  "displayName": "Day",
                   "scale": {
                     "type": "temporal"
                   }
@@ -767,7 +767,7 @@
                     "currencyCode": "USD",
                     "decimalPlaces": {
                       "type": "max",
-                      "places": 4
+                      "places": 2
                     }
                   }
                 },
@@ -781,7 +781,7 @@
               },
               "frame": {
                 "showTitle": true,
-                "title": "Hourly cost by type",
+                "title": "Daily cost by type",
                 "showDescription": true,
                 "description": "US dollars at list price, compute and storage, all selected projects"
               }
