@@ -4,8 +4,8 @@
 
 If you already have Lakebase Autoscaling projects and only want the monitoring views and dashboard, use the
 `lakebase_monitoring_existing` job instead of the full demo. It is read-only on Lakebase: it reads your
-projects' metadata through the Lakebase API, never connects to Postgres, and does not create projects,
-tables, CDF configurations or test data.
+projects' metadata and CDF configurations through the Lakebase API, never connects to Postgres, and does not
+create projects, tables, CDF configurations or test data.
 
 ```bash
 databricks bundle deploy \
@@ -25,11 +25,28 @@ Then open the **Lakebase fleet monitoring** dashboard.
 
 | | |
 | --- | --- |
-| **What you get** | Storage cost and compute cost per project, from `system.billing`, with the project and billing date filters |
-| **What stays empty** | CU utilization, P95 query latency and CDF replication latency. In this repo they are measured by the load test, so they only exist for the demo projects |
-| **What it writes** | Only to `<catalog>.<schema>`: the `projects` registry, two empty load-test tables and the monitoring views. Use a schema of its own, because the job replaces the `projects` table |
-| **When to re-run** | Only when your list of projects changes. Cost is a view over the system tables, so it stays current on its own |
-| **Needs** | `SELECT` on `system.billing.usage` and `system.billing.list_prices`, permission to view the projects, a SQL warehouse, serverless compute, and Databricks CLI 0.281.0 or later |
+| **What you get** | Storage cost and compute cost per project, from `system.billing`, and CDF replication latency for every table your CDF configurations replicate, per project and per table, with the project and billing date filters |
+| **What stays empty** | CU utilization and P95 query latency. In this repo they are measured by the load test, so they only exist for the demo projects |
+| **What it writes** | To `<catalog>.<schema>`: the `projects` and `cdf_tables` registries, two empty load-test tables and the monitoring views. Use a schema of its own, because the job replaces both registries. It also turns on Delta row tracking on CDF history tables that do not have it (see below) |
+| **When to re-run** | To refresh CDF replication latency, and when you add projects or CDF tables. Cost is a view over the system tables, so it stays current on its own. The job has an hourly schedule, paused by default: resume it in the Jobs UI to keep everything current |
+| **Needs** | `SELECT` on `system.billing.usage` and `system.billing.list_prices`, permission to view the projects, `SELECT` on the CDF history tables (`MODIFY` to turn on row tracking), a SQL warehouse, serverless compute, and Databricks CLI 0.281.0 or later |
+
+### CDF replication latency on your own tables
+
+The job lists every CDF configuration of every branch and database of the monitored projects, and every
+history table (`lb_<table>_history`) each one writes in Unity Catalog. Replication latency is the time from
+when the feed received a committed change (`_timestamp`) to the Delta commit that made it visible. It covers
+the last 7 days of changes; change it with `--var cdf_lookback_days=<days>`.
+
+- **Adding a table.** CDF replicates every current and future table of the Postgres schema it is configured
+  for. A new table syncs once it has `REPLICA IDENTITY FULL` and at least one row (see
+  [Lakebase Change Data Feed](https://docs.databricks.com/aws/en/oltp/projects/lakebase-cdf)). Then re-run the
+  job, or let the schedule do it, and the table appears in the dashboard's *CDF replication latency by table*
+  section. Tables in a new schema need a new CDF configuration first; the job finds it on its next run.
+- **Row tracking.** Measuring up to the Delta commit needs `delta.enableRowTracking` on the history table. The
+  job turns it on where it is off; the feed keeps writing normally, and only changes written after that get a
+  latency. To leave your tables untouched, deploy and run with `--var enable_row_tracking=false`; tables without
+  row tracking are listed but show no latency.
 
 `bundle deploy` also deploys the demo job (`lakebase_monitoring`), but it does nothing until you run it. To
 remove everything, run `databricks bundle destroy` with the same variables and drop `<catalog>.<schema>`.

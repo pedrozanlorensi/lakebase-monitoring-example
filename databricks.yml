@@ -24,6 +24,12 @@ variables:
   existing_projects:
     description: Monitoring-only job. Ids of existing Lakebase projects to monitor, comma-separated, or * for every project in the workspace.
     default: "*"
+  enable_row_tracking:
+    description: Monitoring-only job. Turn on Delta row tracking on CDF history tables that do not have it, which CDF replication latency needs ("true" or "false").
+    default: "true"
+  cdf_lookback_days:
+    description: Days of CDF changes the replication latency covers, for projects without a load test.
+    default: "7"
 
 targets:
   dev:

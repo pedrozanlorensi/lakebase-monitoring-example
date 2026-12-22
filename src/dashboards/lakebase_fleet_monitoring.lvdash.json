@@ -41,6 +41,13 @@
       "queryLines": [
         "SELECT project_id, max(CASE WHEN percentile = 0 THEN replication_latency_s END) AS p0, max(CASE WHEN percentile = 25 THEN replication_latency_s END) AS p25, max(CASE WHEN percentile = 50 THEN replication_latency_s END) AS p50, max(CASE WHEN percentile = 75 THEN replication_latency_s END) AS p75, max(CASE WHEN percentile = 95 THEN replication_latency_s END) AS p95, max(CASE WHEN percentile = 100 THEN replication_latency_s END) AS p100 FROM v_cdf_latency_distribution GROUP BY project_id ORDER BY project_id "
       ]
+    },
+    {
+      "name": "ds_cdf_table",
+      "displayName": "CDF latency by table",
+      "queryLines": [
+        "SELECT project_id, table_name, cdf_events, p50_latency_s, p95_latency_s, p99_latency_s, max_latency_s, last_change_at FROM v_cdf_latency_by_table ORDER BY project_id, table_name "
+      ]
     }
   ],
   "pages": [
@@ -136,6 +143,19 @@
                   ],
                   "disaggregated": false
                 }
+              },
+              {
+                "name": "q_ds_cdf_table",
+                "query": {
+                  "datasetName": "ds_cdf_table",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
               }
             ],
             "spec": {
@@ -167,6 +187,11 @@
                     "fieldName": "project_id",
                     "displayName": "Lakebase project",
                     "queryName": "q_ds_cdf_dist"
+                  },
+                  {
+                    "fieldName": "project_id",
+                    "displayName": "Lakebase project",
+                    "queryName": "q_ds_cdf_table"
                   }
                 ]
               },
@@ -959,7 +984,7 @@
               "lines": [
                 "### CDF replication\n",
                 "\n",
-                "Lakebase Change Data Feed captures every insert, update and delete from the write-ahead log and stores it as a new row in a Unity Catalog managed Delta table, batched and flushed every ~15 seconds. Replication latency is the time from the commit in Postgres until the change is written to the Delta table. Reference: [Lakebase Change Data Feed](https://docs.databricks.com/aws/en/oltp/projects/lakebase-cdf)."
+                "Lakebase Change Data Feed captures every insert, update and delete from the write-ahead log and stores it as a new row in a Unity Catalog managed Delta table, batched and flushed every ~15 seconds. Replication latency is the time from the commit in Postgres until the change is written to the Delta table. Reference: [Lakebase Change Data Feed](https://docs.databricks.com/aws/en/oltp/projects/lakebase-cdf). Latency covers the latest load-test run, or the last 7 days of changes for projects without one (the `cdf_lookback_days` job variable). Each table replicated by a CDF configuration is listed below; new tables appear after the next job run."
               ]
             }
           },
@@ -1064,6 +1089,104 @@
         },
         {
           "widget": {
+            "name": "cdf_by_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_cdf_table",
+                  "fields": [
+                    {
+                      "name": "project_id",
+                      "expression": "`project_id`"
+                    },
+                    {
+                      "name": "table_name",
+                      "expression": "`table_name`"
+                    },
+                    {
+                      "name": "cdf_events",
+                      "expression": "`cdf_events`"
+                    },
+                    {
+                      "name": "p50_latency_s",
+                      "expression": "`p50_latency_s`"
+                    },
+                    {
+                      "name": "p95_latency_s",
+                      "expression": "`p95_latency_s`"
+                    },
+                    {
+                      "name": "p99_latency_s",
+                      "expression": "`p99_latency_s`"
+                    },
+                    {
+                      "name": "max_latency_s",
+                      "expression": "`max_latency_s`"
+                    },
+                    {
+                      "name": "last_change_at",
+                      "expression": "`last_change_at`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "project_id",
+                    "displayName": "Project"
+                  },
+                  {
+                    "fieldName": "table_name",
+                    "displayName": "Postgres table"
+                  },
+                  {
+                    "fieldName": "cdf_events",
+                    "displayName": "Changes"
+                  },
+                  {
+                    "fieldName": "p50_latency_s",
+                    "displayName": "P50 latency (s)"
+                  },
+                  {
+                    "fieldName": "p95_latency_s",
+                    "displayName": "P95 latency (s)"
+                  },
+                  {
+                    "fieldName": "p99_latency_s",
+                    "displayName": "P99 latency (s)"
+                  },
+                  {
+                    "fieldName": "max_latency_s",
+                    "displayName": "Max latency (s)"
+                  },
+                  {
+                    "fieldName": "last_change_at",
+                    "displayName": "Last change"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "CDF replication latency by table"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 40,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
             "name": "h_detail",
             "multilineTextboxSpec": {
               "lines": [
@@ -1073,7 +1196,7 @@
           },
           "position": {
             "x": 0,
-            "y": 40,
+            "y": 46,
             "width": 12,
             "height": 1
           }
@@ -1321,7 +1444,7 @@
           },
           "position": {
             "x": 0,
-            "y": 41,
+            "y": 47,
             "width": 12,
             "height": 6
           }

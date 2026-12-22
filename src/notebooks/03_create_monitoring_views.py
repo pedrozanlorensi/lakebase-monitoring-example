@@ -12,13 +12,17 @@
 # MAGIC | `v_billing_status` | `v_lakebase_cost` | one row | Billing data freshness note |
 # MAGIC | `v_compute_samples` | `metrics_samples` (notebook 02) | project × sample | CU utilization, database load |
 # MAGIC | `v_latency_by_op` | `query_latency` (notebook 02) | project × operation | P95 latency by operation |
-# MAGIC | `cdf_commits` | `DESCRIBE HISTORY` of each `lb_orders_history` (table, rewritten each run) | Delta version | commit time for the CDF latency |
-# MAGIC | `cdf_events` | each project's `lb_orders_history` (Lakebase CDF) + `cdf_commits` | replicated change | base for the CDF views |
-# MAGIC | `v_cdf_latency_distribution` | `cdf_events` | project × percentile (P0 to P100) | CDF replication latency distribution |
+# MAGIC | `cdf_commits` | `DESCRIBE HISTORY` of each CDF history table (table, rewritten each run) | table × Delta version | commit time for the CDF latency |
+# MAGIC | `cdf_events` | every CDF history table (Lakebase CDF) + `cdf_commits` | replicated change | base for the CDF views |
+# MAGIC | `cdf_events_window` | `cdf_events` | replicated change in the measurement window | CDF views below |
+# MAGIC | `v_cdf_latency_distribution` | `cdf_events_window` | project × percentile (P0 to P100) | CDF replication latency distribution |
+# MAGIC | `v_cdf_latency_by_table` | `cdf_events_window` | project × replicated table | CDF latency by table |
 # MAGIC | `v_project_summary` | all of the above | project | KPI tiles and the detail table |
 # MAGIC
-# MAGIC **Time scope.** Cost covers everything billed since each project was created. The performance views
-# MAGIC (`v_compute_samples`, `v_latency_by_op`, `v_cdf_latency_distribution`) show the **latest load-test run**.
+# MAGIC **Time scope.** Cost covers everything billed since each project was created. Utilization and query
+# MAGIC latency (`v_compute_samples`, `v_latency_by_op`) show the **latest load-test run**. CDF replication latency
+# MAGIC covers the latest load-test run for projects that have one, and the last `cdf_lookback_days` days for the
+# MAGIC others (projects registered by notebook 00).
 # MAGIC
 # MAGIC **Requirements.** `SELECT` on `system.billing.usage` and `system.billing.list_prices`. Billing records reach
 # MAGIC the system table a few hours after the usage happens, so the cost of a brand-new project is empty at first.
@@ -27,7 +31,9 @@
 
 dbutils.widgets.text("catalog", "main", "UC catalog")
 dbutils.widgets.text("monitoring_schema", "lakebase_monitoring", "UC schema for monitoring tables")
+dbutils.widgets.text("cdf_lookback_days", "7", "CDF latency window (days) for projects without a load test")
 
+LOOKBACK_DAYS = int(dbutils.widgets.get("cdf_lookback_days"))
 CATALOG = dbutils.widgets.get("catalog")
 MON_SCHEMA = dbutils.widgets.get("monitoring_schema")
 MON = f"{CATALOG}.{MON_SCHEMA}"
@@ -132,7 +138,9 @@ FROM {MON}.v_lakebase_cost GROUP BY ALL ORDER BY 1, 2
 # MAGIC Replication latency is the time from when the feed received a committed change until the Delta commit that
 # MAGIC made it visible in the table.
 # MAGIC
-# MAGIC `cdf_events` unions the `lb_orders_history` table of every project. For each replicated change:
+# MAGIC `cdf_events` unions every CDF history table. They come from `cdf_tables`, which notebook 00 fills with
+# MAGIC every history table of every CDF configuration of the monitored projects; without it (the demo), each
+# MAGIC project's `lb_orders_history` table is used. For each replicated change:
 # MAGIC
 # MAGIC | Column | Definition |
 # MAGIC |---|---|
@@ -144,17 +152,34 @@ FROM {MON}.v_lakebase_cost GROUP BY ALL ORDER BY 1, 2
 # MAGIC Commit times come from `cdf_commits`, a snapshot of `DESCRIBE HISTORY` for each table, rewritten on every run
 # MAGIC of this notebook (a view cannot call `DESCRIBE HISTORY`). Only versions written by the feed
 # MAGIC (`wal2delta.append`) are kept, so rows written before row tracking was enabled, which carry the backfill
-# MAGIC version, have no latency. Only projects with this repo's `lb_orders_history` table are included. Projects
-# MAGIC registered by notebook 00 (monitoring only) have none, so for them `cdf_events` is empty.
+# MAGIC version, have no latency. Tables you add to a CDF configuration are picked up the next time notebook 00
+# MAGIC and this notebook run.
 
 # COMMAND ----------
 
 from pyspark.sql import functions as F
 
-cdf_tables = []
-for p in projects:
-    if p["uc_schema"] and spark.catalog.tableExists(f"{p['uc_catalog']}.{p['uc_schema']}.lb_orders_history"):
-        cdf_tables.append((p["project_id"], f"{p['uc_catalog']}.{p['uc_schema']}.lb_orders_history"))
+def quote(*parts):
+    return ".".join(f"`{p}`" for p in parts)
+
+
+registered = {p["project_id"] for p in projects}
+cdf_tables = []  # (project_id, source table, history table)
+if spark.catalog.tableExists(f"{MON}.cdf_tables"):  # monitoring only: every table of every CDF configuration
+    for r in spark.table(f"{MON}.cdf_tables").collect():
+        if r["project_id"] in registered:
+            cdf_tables.append((r["project_id"], r["source_table"], quote(r["uc_catalog"], r["uc_schema"], r["history_table"]), r["history_table"]))
+    # two history tables of one project can come from same-named source tables (other schemas, or _history_1):
+    # label those by history table so every (project, table) pair is unique
+    seen = {}
+    for pid, source, _, _ in cdf_tables:
+        seen[(pid, source)] = seen.get((pid, source), 0) + 1
+    cdf_tables = [(pid, source if seen[(pid, source)] == 1 else hist, table) for pid, source, table, hist in cdf_tables]
+else:  # the demo: the orders table notebook 01 replicates in each project
+    for p in projects:
+        if p["uc_schema"] and spark.catalog.tableExists(f"{p['uc_catalog']}.{p['uc_schema']}.lb_orders_history"):
+            cdf_tables.append((p["project_id"], "orders", quote(p["uc_catalog"], p["uc_schema"], "lb_orders_history")))
+print(f"{len(cdf_tables)} CDF history tables")
 
 
 def row_tracking_enabled(table):
@@ -163,44 +188,50 @@ def row_tracking_enabled(table):
 
 
 # Delta commit time of every version the feed wrote
-commits = spark.createDataFrame([], "project_id string, version long, committed_at timestamp")
-for pid, table in cdf_tables:
+commits = spark.createDataFrame([], "project_id string, table_name string, version long, committed_at timestamp")
+for pid, source, table in cdf_tables:
     commits = commits.unionByName(
         spark.sql(f"DESCRIBE HISTORY {table}")
         .where("operation = 'wal2delta.append'")
-        .select(F.lit(pid).alias("project_id"), F.col("version").cast("long"), F.col("timestamp").alias("committed_at"))
+        .select(
+            F.lit(pid).alias("project_id"),
+            F.lit(source).alias("table_name"),
+            F.col("version").cast("long"),
+            F.col("timestamp").alias("committed_at"),
+        )
     )
 commits.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{MON}.cdf_commits")
 
 selects = []
-for pid, table in cdf_tables:
+for pid, source, table in cdf_tables:
     version = "_metadata.row_commit_version" if row_tracking_enabled(table) else "CAST(NULL AS BIGINT)"
     if version.startswith("CAST"):
-        print(f"{table}: row tracking is off, so its changes have no latency. Re-run notebook 01 to enable it.")
+        print(f"{table}: row tracking is off, so its changes have no latency. Re-run notebook 00 (or 01) to enable it.")
     selects.append(f"""
-    SELECT '{pid}' AS project_id, id, _pg_change_type AS change_type, _pg_lsn AS pg_lsn,
+    SELECT '{pid}' AS project_id, '{source}' AS table_name, _pg_change_type AS change_type, CAST(_pg_lsn AS STRING) AS pg_lsn,
            to_timestamp(concat(date_format(_timestamp, "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"), 'Z')) AS cdf_received_at,
            {version} AS commit_version
     FROM {table}""")
 
 if not selects:  # no project has the CDF table: keep the view (the dashboard reads it) but empty
     selects.append("""
-    SELECT CAST(NULL AS STRING) AS project_id, CAST(NULL AS BIGINT) AS id, CAST(NULL AS STRING) AS change_type,
+    SELECT CAST(NULL AS STRING) AS project_id, CAST(NULL AS STRING) AS table_name, CAST(NULL AS STRING) AS change_type,
            CAST(NULL AS STRING) AS pg_lsn, CAST(NULL AS TIMESTAMP) AS cdf_received_at,
            CAST(NULL AS BIGINT) AS commit_version
     WHERE false""")
 
 spark.sql(f"""
 CREATE OR REPLACE VIEW {MON}.cdf_events AS
-SELECT e.project_id, e.id, e.change_type, e.pg_lsn, e.cdf_received_at, e.commit_version,
+SELECT e.project_id, e.table_name, e.change_type, e.pg_lsn, e.cdf_received_at, e.commit_version,
        c.committed_at AS delta_committed_at,
        (unix_micros(c.committed_at) - unix_micros(e.cdf_received_at)) / 1e6 AS replication_latency_s
 FROM ({' UNION ALL '.join(selects)}) e
-LEFT JOIN {MON}.cdf_commits c ON c.project_id = e.project_id AND c.version = e.commit_version
+LEFT JOIN {MON}.cdf_commits c
+  ON c.project_id = e.project_id AND c.table_name = e.table_name AND c.version = e.commit_version
 """)
 
 display(spark.sql(f"""
-SELECT project_id, change_type, count(*) AS events, count(replication_latency_s) AS events_with_latency,
+SELECT project_id, table_name, change_type, count(*) AS events, count(replication_latency_s) AS events_with_latency,
        round(percentile_approx(replication_latency_s, 0.50), 2) AS p50_latency_s,
        round(percentile_approx(replication_latency_s, 0.95), 2) AS p95_latency_s,
        round(max(replication_latency_s), 2) AS max_latency_s
@@ -218,6 +249,20 @@ FROM {MON}.cdf_events GROUP BY ALL ORDER BY 1, 2
 # COMMAND ----------
 
 LATEST = f"(SELECT max(run_id) FROM {MON}.metrics_samples)"
+
+# CDF changes with a latency, in the measurement window: the latest load-test run of the project when it has
+# one, otherwise the last LOOKBACK_DAYS days (projects registered by notebook 00 have no load test)
+spark.sql(f"""
+CREATE OR REPLACE VIEW {MON}.cdf_events_window AS
+SELECT e.*
+FROM {MON}.cdf_events e
+LEFT JOIN (
+  SELECT project_id, min(sampled_at) AS run_started_at
+  FROM {MON}.metrics_samples WHERE run_id = {LATEST} GROUP BY project_id
+) r USING (project_id)
+WHERE e.replication_latency_s IS NOT NULL
+  AND e.cdf_received_at >= coalesce(r.run_started_at, current_timestamp() - INTERVAL {LOOKBACK_DAYS} DAYS)
+""")
 
 spark.sql(f"""
 CREATE OR REPLACE VIEW {MON}.v_compute_samples AS
@@ -267,12 +312,22 @@ SELECT project_id, pct AS percentile, latency_s AS replication_latency_s
 FROM (
   SELECT project_id,
          percentile_approx(replication_latency_s, array({QUANTILES}), 10000) AS quantiles
-  FROM {MON}.cdf_events
-  WHERE replication_latency_s IS NOT NULL
-    AND cdf_received_at >= (SELECT min(sampled_at) FROM {MON}.metrics_samples WHERE run_id = {LATEST})
+  FROM {MON}.cdf_events_window
   GROUP BY project_id
 )
 LATERAL VIEW posexplode(quantiles) q AS pct, latency_s
+""")
+
+spark.sql(f"""
+CREATE OR REPLACE VIEW {MON}.v_cdf_latency_by_table AS
+SELECT project_id, table_name, count(*) AS cdf_events,
+       percentile_approx(replication_latency_s, 0.50) AS p50_latency_s,
+       percentile_approx(replication_latency_s, 0.95) AS p95_latency_s,
+       percentile_approx(replication_latency_s, 0.99) AS p99_latency_s,
+       max(replication_latency_s) AS max_latency_s,
+       max(cdf_received_at) AS last_change_at
+FROM {MON}.cdf_events_window
+GROUP BY project_id, table_name
 """)
 
 spark.sql(f"""
@@ -299,9 +354,7 @@ cdf AS (
          percentile_approx(replication_latency_s, 0.50) AS p50_cdf_latency_s,
          percentile_approx(replication_latency_s, 0.95) AS p95_cdf_latency_s,
          max(replication_latency_s) AS max_cdf_latency_s
-  FROM {MON}.cdf_events
-  WHERE replication_latency_s IS NOT NULL
-    AND cdf_received_at >= (SELECT min(sampled_at) FROM {MON}.metrics_samples WHERE run_id = {LATEST})
+  FROM {MON}.cdf_events_window
   GROUP BY project_id
 ),
 cost AS (
@@ -333,7 +386,7 @@ display(spark.table(f"{MON}.v_project_summary").orderBy("project_id"))
 
 import json
 
-VIEWS = ["v_lakebase_cost", "v_lakebase_cost_dashboard", "v_billing_status", "cdf_commits", "cdf_events", "v_compute_samples", "v_latency_by_op", "v_cdf_latency_distribution", "v_project_summary"]
+VIEWS = ["v_lakebase_cost", "v_lakebase_cost_dashboard", "v_billing_status", "cdf_commits", "cdf_events", "cdf_events_window", "v_compute_samples", "v_latency_by_op", "v_cdf_latency_distribution", "v_cdf_latency_by_table", "v_project_summary"]
 row_counts = {v: spark.table(f"{MON}.{v}").count() for v in VIEWS}
 print(row_counts)
 dbutils.notebook.exit(json.dumps(row_counts))

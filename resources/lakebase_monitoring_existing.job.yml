@@ -2,7 +2,13 @@ resources:
   jobs:
     lakebase_monitoring_existing:
       name: lakebase-monitoring-existing-projects
-      description: Monitoring only, for Lakebase projects you already run. Registers them (read-only on Lakebase) and refreshes the monitoring views. Does not create projects or run the load test.
+      description: Monitoring only, for Lakebase projects you already run. Registers them and their CDF tables (read-only on Lakebase) and refreshes the monitoring views. Does not create projects or run the load test.
+      # Re-run hourly to refresh CDF replication latency and pick up new projects and CDF tables.
+      # Paused by default: resume it in the Jobs UI.
+      schedule:
+        quartz_cron_expression: "0 0 * * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
       tasks:
         - task_key: register_existing_projects
           notebook_task:
@@ -11,6 +17,7 @@ resources:
               catalog: ${var.catalog}
               monitoring_schema: ${var.monitoring_schema}
               existing_projects: ${var.existing_projects}
+              enable_row_tracking: ${var.enable_row_tracking}
         - task_key: create_monitoring_views
           depends_on:
             - task_key: register_existing_projects
@@ -19,3 +26,4 @@ resources:
             base_parameters:
               catalog: ${var.catalog}
               monitoring_schema: ${var.monitoring_schema}
+              cdf_lookback_days: ${var.cdf_lookback_days}
