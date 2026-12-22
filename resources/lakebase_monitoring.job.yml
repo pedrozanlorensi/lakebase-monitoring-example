@@ -2,7 +2,7 @@ resources:
   jobs:
     lakebase_monitoring:
       name: lakebase-monitoring-example
-      description: Creates the Lakebase projects (idempotent), runs the load test and refreshes the monitoring views.
+      description: Creates the Lakebase projects (idempotent), runs the load test, refreshes the monitoring views and the dashboard.
       tasks:
         - task_key: create_lakebase_projects
           notebook_task:
@@ -28,3 +28,9 @@ resources:
             base_parameters:
               catalog: ${var.catalog}
               monitoring_schema: ${var.monitoring_schema}
+        - task_key: refresh_dashboard
+          depends_on:
+            - task_key: create_monitoring_views
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.lakebase_fleet_monitoring.id}
+            warehouse_id: ${var.warehouse_id}

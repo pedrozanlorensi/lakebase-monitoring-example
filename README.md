@@ -28,7 +28,7 @@ Then open the **Lakebase fleet monitoring** dashboard.
 | **What you get** | Storage cost and compute cost per project, from `system.billing`, and CDF replication latency for every table your CDF configurations replicate, per project and per table, with the project and billing date filters |
 | **What stays empty** | CU utilization and P95 query latency. In this repo they are measured by the load test, so they only exist for the demo projects |
 | **What it writes** | To `<catalog>.<schema>`: the `projects` and `cdf_tables` registries, two empty load-test tables and the monitoring views. Use a schema of its own, because the job replaces both registries. It also turns on Delta row tracking on CDF history tables that do not have it (see below) |
-| **When to re-run** | To refresh CDF replication latency, and when you add projects or CDF tables. Cost is a view over the system tables, so it stays current on its own. The job has an hourly schedule, paused by default: resume it in the Jobs UI to keep everything current |
+| **When to re-run** | To refresh CDF replication latency, and when you add projects or CDF tables. Cost is a view over the system tables, so it stays current on its own. Each run ends by refreshing the dashboard, so it shows the new numbers right away. The job has an hourly schedule, paused by default: resume it in the Jobs UI to keep everything current |
 | **Needs** | `SELECT` on `system.billing.usage` and `system.billing.list_prices`, permission to view the projects, `SELECT` on the CDF history tables (`MODIFY` to turn on row tracking), a SQL warehouse, serverless compute, and Databricks CLI 0.281.0 or later |
 
 ### CDF replication latency on your own tables
@@ -84,6 +84,7 @@ It deploys as a Declarative Automation Bundle: one job, three notebooks, one das
 | 2 | **Load test** | Per project, in parallel: 100,000 rows ingested, 20,000 reads, 5,000 updates, 500 deletes; times every statement and samples each project every 5 seconds | [`src/notebooks/02_load_test.py`](src/notebooks/02_load_test.py) |
 | 3 | **Monitoring views** | Unity Catalog views that join billing system tables, load-test results and CDF history into one model | [`src/notebooks/03_create_monitoring_views.py`](src/notebooks/03_create_monitoring_views.py) |
 | 4 | **AI/BI dashboard** | Fleet view of the five metrics, with a Lakebase project filter and a billing date range filter for cost | [`src/dashboards/`](src/dashboards/) |
+| 5 | **Dashboard refresh** | Last job task: refreshes the dashboard on the SQL warehouse once the views are rebuilt | [`resources/lakebase_monitoring.job.yml`](resources/lakebase_monitoring.job.yml) |
 
 ## Architecture
 
